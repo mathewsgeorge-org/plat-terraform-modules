@@ -51,6 +51,20 @@ Pinned upstream utility dependencies still require Registry access.
 
 ## Validation
 
+Use the root Makefile to run checks for one module at a time:
+
+```powershell
+make test-naming
+make test-virtual-network
+make test-storage-account
+```
+
+See [testing with Make](docs/testing.md) for prerequisites, inherited unit tests,
+default-example validation and troubleshooting. These targets never deploy Azure
+resources.
+
+Equivalent direct Terraform commands for the focused suites:
+
 ```powershell
 terraform -chdir=modules\naming init -backend=false
 terraform -chdir=modules\naming test
