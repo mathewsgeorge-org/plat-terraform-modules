@@ -9,10 +9,11 @@ Preserve each copied `LICENSE`, copyright notice and upstream attribution.
 | Virtual Network | [Source](https://github.com/Azure/terraform-azurerm-avm-res-network-virtualnetwork) | v0.23.0 | `874b2d1ce38cd59ca0759d416cb3e174c2543ffb` |
 | Storage Account | [Source](https://github.com/Azure/terraform-azurerm-avm-res-storage-storageaccount) | v0.11.0 | `226f9bbefcc9299ad46f6263fc9005edb39a38e5` |
 
-Copies include upstream nested modules, tests, examples and maintenance metadata.
-Nested `.github` directories are retained as source history, but GitHub executes
-workflows only from the repository-root `.github/workflows` directory. Do not
-copy upstream release/publishing workflows into the root without review.
+Copies retain upstream Terraform, nested modules, tests, examples, documentation,
+licenses and source provenance. GitHub workflows/actions, agent instructions,
+AVM authoring metadata, devcontainer/editor settings and contributor/community
+files are intentionally excluded. Repeat this cleanup after upstream updates.
+Do not copy upstream release/publishing workflows into the root without review.
 
 The root workflow is intentionally library-focused: no automatic Azure login,
 deployments, upstream file synchronization, publishing or commits. The inherited

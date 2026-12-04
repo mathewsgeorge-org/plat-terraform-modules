@@ -26,23 +26,23 @@
   },
   {
     "example": "local_user",
-    "init": 1,
-    "validate": -1
+    "init": 0,
+    "validate": 0
   },
   {
     "example": "management-policy",
-    "init": 1,
-    "validate": -1
+    "init": 0,
+    "validate": 0
   },
   {
     "example": "private-endpoint-basic",
-    "init": 1,
-    "validate": -1
+    "init": 0,
+    "validate": 0
   },
   {
     "example": "private-endpoint-manage_dns_zone_group",
-    "init": 1,
-    "validate": -1
+    "init": 0,
+    "validate": 0
   },
   {
     "example": "private-endpoint-static-ip",
@@ -56,6 +56,21 @@
   },
   {
     "example": "provisioned_billing_model_version",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "service_properties",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "smart_access_tier",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "static_website",
     "init": 0,
     "validate": 0
   }

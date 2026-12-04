@@ -36,10 +36,11 @@ AVM release.
 
 ## Maintenance and validation
 
-Nested upstream `.github` content is retained for attribution/reference only;
-no copied workflow is activated at the repository root. Do not run automatic
-AVM file synchronization over this fork. Review upstream upgrades against this
-file and the pinned provenance before integrating them.
+Copied GitHub/authoring metadata, workflows and contributor/community scaffolding
+are removed; Terraform, examples, tests, module documentation, licenses and
+provenance are retained. Repository-root CI is maintained separately. Do not run
+automatic AVM file synchronization over this fork. Review upstream upgrades
+against this file and the pinned provenance before integrating them.
 
 Run Terraform init/validate and `terraform test -filter=tests/naming.tftest.hcl`
 from this directory (quote the selector and use backslashes on Windows).
