@@ -1,77 +1,187 @@
-name: Validate Terraform library
+name: Terraform PR validation
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Optional reviewed PR number (including forks)
+        type: string
+        default: ""
+      expected_sha:
+        description: Exact reviewed PR head SHA; required with pr_number
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
-jobs:
-  modules:
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - directory: modules\naming
-            test_filter: ""
-          - directory: modules\virtual-network
-            test_filter: tests\naming.tftest.hcl
-          - directory: modules\storage-account
-            test_filter: tests\naming.tftest.hcl
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: ${{ matrix.directory }}
-    env:
-      TF_IN_AUTOMATION: "true"
-      TF_INPUT: "false"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.17.0"
-          terraform_wrapper: false
-      - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false -input=false -no-color
-      - run: terraform validate -no-color
-      - name: Run naming tests without Azure credentials
-        run: |
-          if ("${{ matrix.test_filter }}" -eq "") {
-            terraform test -no-color
-          } else {
-            terraform test "-filter=${{ matrix.test_filter }}" -no-color
-          }
+concurrency:
+  group: terraform-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 
-  inherited-examples:
-    runs-on: windows-latest
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      relevant: ${{ steps.changes.outputs.relevant }}
+      modules: ${{ steps.changes.outputs.modules }}
+      checkout_ref: ${{ steps.context.outputs.checkout_ref }}
+      cloud_authorized: ${{ steps.context.outputs.cloud_authorized }}
+      publish: ${{ steps.context.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        id: context
+        env:
+          REQUESTED_PR: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        with:
+          script: |
+            const repository = `${context.repo.owner}/${context.repo.repo}`;
+            const pr = context.payload.pull_request;
+            let sha = pr ? pr.head.sha : context.sha;
+            let base = pr ? pr.base.sha : context.payload.before;
+            let pullRequest = Boolean(pr);
+            let authorized = !pr || (pr.head.repo?.full_name === repository && context.actor !== 'dependabot[bot]');
+            let publish = authorized;
+            if (context.eventName === 'workflow_dispatch') {
+              const number = process.env.REQUESTED_PR || '';
+              const expected = process.env.EXPECTED_SHA || '';
+              if (Boolean(number) !== Boolean(expected)) throw new Error('Supply both pr_number and expected_sha.');
+              if (number) {
+                if (!/^[1-9][0-9]*$/.test(number) || !/^[a-f0-9]{40}$/i.test(expected)) {
+                  throw new Error('Invalid PR number or immutable head SHA.');
+                }
+                const {data: reviewed} = await github.rest.pulls.get({...context.repo, pull_number: Number(number)});
+                if (reviewed.state !== 'open' || reviewed.head.sha !== expected) {
+                  throw new Error('The PR must be open and still have the explicitly reviewed head SHA.');
+                }
+                sha = expected;
+                base = reviewed.base.sha;
+                pullRequest = true;
+              } else {
+                base = '';
+              }
+              authorized = true;
+              publish = true;
+            }
+            core.setOutput('checkout_ref', sha);
+            core.setOutput('cloud_authorized', String(authorized));
+            core.setOutput('publish', String(publish));
+            core.setOutput('base_ref', base && !/^0+$/.test(base) ? base : '');
+            core.setOutput('pull_request', String(pullRequest));
+      - name: Select affected modules
+        id: changes
+        shell: pwsh
+        env:
+          BASE_REF: ${{ steps.context.outputs.base_ref }}
+          HEAD_REF: ${{ steps.context.outputs.checkout_ref }}
+          IS_PULL_REQUEST: ${{ steps.context.outputs.pull_request }}
+        run: |
+          . ./scripts/ci/Common.ps1
+          if (-not $env:BASE_REF) {
+            $modules = @('naming', 'virtual-network', 'storage-account')
+          } else {
+            foreach ($ref in @($env:BASE_REF, $env:HEAD_REF)) {
+              & git cat-file -e "$ref^{commit}" 2>$null
+              if ($LASTEXITCODE -ne 0) {
+                Invoke-CiCommand git @('fetch', '--no-tags', 'origin', $ref)
+              }
+            }
+            $range = if ($env:IS_PULL_REQUEST -eq 'true') {
+              "$($env:BASE_REF)...$($env:HEAD_REF)"
+            } else {
+              "$($env:BASE_REF)..$($env:HEAD_REF)"
+            }
+            $diff = (& git diff --name-only --no-renames -z $range --) -join "`n"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not determine changed files; refusing to skip validation.' }
+            $paths = $diff.Split([char]0, [System.StringSplitOptions]::RemoveEmptyEntries)
+            $modules = @(Get-CiChangedModules -Paths $paths)
+          }
+          "modules=$(ConvertTo-Json -InputObject $modules -Compress)" >> $env:GITHUB_OUTPUT
+          "relevant=$(($modules.Count -gt 0).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          $selection = if ($modules.Count -gt 0) { $modules -join ', ' } else { 'none (no Terraform/CI changes)' }
+          Write-CiSummary "Selected module pipelines: $selection."
+
+  pending:
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          CAN_PUBLISH: ${{ needs.resolve.outputs.publish }}
+          TARGET_SHA: ${{ needs.resolve.outputs.checkout_ref }}
+        with:
+          script: |
+            if (process.env.CAN_PUBLISH !== 'true') {
+              core.info('Read-only fork/bot run: cloud validation requires a reviewed manual run.');
+              return;
+            }
+            await github.rest.repos.createCommitStatus({
+              ...context.repo, sha: process.env.TARGET_SHA, context: 'terraform-validation',
+              state: 'pending', description: 'Terraform validation is running.',
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });
+
+  validation:
+    name: ${{ matrix.module }}
+    if: needs.resolve.outputs.relevant == 'true'
+    needs: [resolve, pending]
     strategy:
       fail-fast: false
       matrix:
-        module: [virtual-network, storage-account]
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      TF_IN_AUTOMATION: "true"
-      TF_INPUT: "false"
+        module: ${{ fromJSON(needs.resolve.outputs.modules) }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/terraform-validation.yml
+    with:
+      module: ${{ matrix.module }}
+      checkout_ref: ${{ needs.resolve.outputs.checkout_ref }}
+      cloud_authorized: ${{ needs.resolve.outputs.cloud_authorized == 'true' }}
+
+  result:
+    name: Validation summary
+    if: always()
+    needs: [resolve, pending, validation]
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          CAN_PUBLISH: ${{ needs.resolve.outputs.publish }}
+          TARGET_SHA: ${{ needs.resolve.outputs.checkout_ref }}
+          RESOLVE_RESULT: ${{ needs.resolve.result }}
+          PENDING_RESULT: ${{ needs.pending.result }}
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+          RELEVANT: ${{ needs.resolve.outputs.relevant }}
         with:
-          terraform_version: "1.17.0"
-          terraform_wrapper: false
-      - name: Validate inherited examples without deployment
-        run: |
-          $examples = Get-ChildItem "modules\${{ matrix.module }}\examples" -Directory
-          foreach ($example in $examples) {
-            Write-Output "::group::$($example.Name)"
-            terraform "-chdir=$($example.FullName)" init -backend=false -input=false -no-color
-            if ($LASTEXITCODE -ne 0) { throw "Initialization failed: $($example.FullName)" }
-            terraform "-chdir=$($example.FullName)" validate -no-color
-            if ($LASTEXITCODE -ne 0) { throw "Validation failed: $($example.FullName)" }
-            Write-Output "::endgroup::"
-          }
+          script: |
+            const passed = process.env.RESOLVE_RESULT === 'success'
+              && process.env.PENDING_RESULT === 'success'
+              && process.env.VALIDATION_RESULT === (process.env.RELEVANT === 'false' ? 'skipped' : 'success');
+            const description = passed
+              ? (process.env.RELEVANT === 'false' ? 'Not applicable: no Terraform/CI changes.' : 'All required tests and cleanup passed.')
+              : 'Validation failed, was cancelled, or required cloud checks were not authorized.';
+            if (process.env.CAN_PUBLISH === 'true' && process.env.TARGET_SHA) {
+              await github.rest.repos.createCommitStatus({
+                ...context.repo, sha: process.env.TARGET_SHA, context: 'terraform-validation',
+                state: passed ? 'success' : 'failure', description,
+                target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+              });
+            }
+            await core.summary.addHeading('Terraform validation').addRaw(description).write();
+            if (!passed) core.setFailed(description);

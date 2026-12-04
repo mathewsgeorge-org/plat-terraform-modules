@@ -4,11 +4,10 @@ import {
 }
 
 module "vnet" {
-  source = "../../../.."
-
   application_id = "integration"
   environment    = "test"
 
+  source           = "../../../.."
   location         = var.location
   parent_id        = var.parent_id
   address_space    = ["10.70.0.0/15"]

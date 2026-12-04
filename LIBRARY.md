@@ -51,6 +51,10 @@ Pinned upstream utility dependencies still require Registry access.
 
 ## Validation
 
+See [GitHub Actions validation](docs/github-actions.md) for the PR pipeline,
+OIDC/environment setup, all test tiers, default-example deployment/destruction,
+and the native integration-test cleanup limitation.
+
 Use the root Makefile to run checks for one module at a time:
 
 ```powershell

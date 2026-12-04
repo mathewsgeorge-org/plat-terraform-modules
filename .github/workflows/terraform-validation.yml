@@ -1,0 +1,208 @@
+name: Reusable Terraform validation
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Module to validate (naming, virtual-network or storage-account)
+        type: string
+        required: true
+      checkout_ref:
+        type: string
+        required: true
+      cloud_authorized:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_RESOURCE_PROVIDER_REGISTRATIONS: none
+  CI_MODULE: ${{ inputs.module }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: modules/${{ inputs.module }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.checkout_ref }}
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.17.0"
+          terraform_wrapper: false
+      - name: Validate CI helper logic
+        if: inputs.module == 'naming'
+        working-directory: ${{ github.workspace }}
+        run: |
+          ./scripts/ci/Test-Helpers.ps1
+          ./scripts/ci/Test-ExampleLifecycle.ps1
+      - name: Initialize module
+        run: terraform init -backend=false -input=false -no-color
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Validate module
+        run: terraform validate -no-color
+      - name: Run naming and mock tests
+        run: |
+          terraform test -no-color "-junit-xml=$env:RUNNER_TEMP/root.xml"
+          $testExitCode = $LASTEXITCODE
+          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
+          Write-CiTestReport -Name "$env:CI_MODULE-root" -Path (Join-Path $env:RUNNER_TEMP 'root.xml') -ExitCode $testExitCode
+      - name: Initialize unit test fixtures
+        if: inputs.module != 'naming'
+        run: terraform init -backend=false -input=false -test-directory=tests/unit -no-color
+      - name: Run unit tests
+        if: inputs.module != 'naming'
+        run: |
+          terraform test -test-directory=tests/unit -no-color "-junit-xml=$env:RUNNER_TEMP/unit.xml"
+          $testExitCode = $LASTEXITCODE
+          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
+          Write-CiTestReport -Name "$env:CI_MODULE-unit" -Path (Join-Path $env:RUNNER_TEMP 'unit.xml') -ExitCode $testExitCode
+      - name: Initialize default example
+        if: inputs.module != 'naming'
+        working-directory: modules/${{ inputs.module }}/examples/default
+        run: terraform init -backend=false -input=false -no-color
+      - name: Validate default example
+        if: inputs.module != 'naming'
+        working-directory: modules/${{ inputs.module }}/examples/default
+        run: terraform validate -no-color
+      - name: Publish sanitized test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mocked-${{ inputs.module }}
+          path: ${{ runner.temp }}/avm-reports/*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  azure:
+    if: inputs.module != 'naming' && inputs.cloud_authorized
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: terraform-ci
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, example]
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      CI_STATE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      CI_STATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+      CI_CHECKOUT_REF: ${{ inputs.checkout_ref }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.checkout_ref }}
+          persist-credentials: false
+      - name: Verify immutable checkout
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:CI_CHECKOUT_REF) { throw 'Checkout does not match the reviewed commit.' }
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.17.0"
+          terraform_wrapper: false
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Initialize integration test fixtures
+        if: matrix.suite == 'integration'
+        working-directory: modules/${{ inputs.module }}
+        shell: pwsh
+        run: terraform init -backend=false -input=false -test-directory=tests/integration -no-color
+      - name: Run Azure integration tests
+        if: matrix.suite == 'integration'
+        working-directory: modules/${{ inputs.module }}
+        shell: pwsh
+        run: |
+          terraform test -test-directory=tests/integration -no-color "-junit-xml=$env:RUNNER_TEMP/integration.xml"
+          $testExitCode = $LASTEXITCODE
+          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
+          Write-CiTestReport -Name "$env:CI_MODULE-integration" -Path (Join-Path $env:RUNNER_TEMP 'integration.xml') -ExitCode $testExitCode
+      - name: Apply, verify, idempotency-check and destroy the unchanged default example
+        if: matrix.suite == 'example'
+        shell: pwsh
+        run: ./scripts/ci/Invoke-Example.ps1 -Module $env:CI_MODULE
+      - name: Publish sanitized integration test results
+        if: always() && matrix.suite == 'integration'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: integration-${{ inputs.module }}
+          path: ${{ runner.temp }}/avm-reports/*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  cleanup:
+    if: always() && inputs.module != 'naming' && inputs.cloud_authorized && needs.checks.result == 'success' && needs.azure.result != 'skipped'
+    needs: [checks, azure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: terraform-ci
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      CI_STATE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      CI_STATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.checkout_ref }}
+          persist-credentials: false
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Recover only exact recorded example resource groups
+        shell: pwsh
+        run: ./scripts/ci/Remove-Examples.ps1 -RunIdentity "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" -Module $env:CI_MODULE -FailIfRecoveryNeeded
+
+  complete:
+    if: always()
+    needs: [checks, azure, cleanup]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce all required outcomes
+        shell: pwsh
+        env:
+          AUTHORIZED: ${{ inputs.cloud_authorized }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          AZURE_RESULT: ${{ needs.azure.result }}
+          CLEANUP_RESULT: ${{ needs.cleanup.result }}
+        run: |
+          if ($env:CHECKS_RESULT -ne 'success') { throw "Module checks were $env:CHECKS_RESULT, not success." }
+          if ($env:CI_MODULE -eq 'naming') {
+            'Naming module validation and tests passed; no Azure deployment is required.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          if ($env:AUTHORIZED -ne 'true') {
+            throw 'Credential-free checks ran, but cloud validation requires an approved manual run for this exact PR head.'
+          }
+          foreach ($name in @('AZURE_RESULT','CLEANUP_RESULT')) {
+            $result = [Environment]::GetEnvironmentVariable($name)
+            if ($result -ne 'success') { throw "$name was $result, not success." }
+          }
+          'All static, naming, unit, Azure integration, example deployment and cleanup checks passed.' >> $env:GITHUB_STEP_SUMMARY

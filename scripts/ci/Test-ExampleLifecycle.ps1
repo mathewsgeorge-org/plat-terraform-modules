@@ -1,0 +1,161 @@
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+$temporary = Join-Path ([System.IO.Path]::GetTempPath()) "avm-ci-lifecycle-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $temporary | Out-Null
+$saved = @{}
+$settings = @{
+    RUNNER_TEMP          = $temporary
+    ARM_CLIENT_ID        = 'mock-client'
+    ARM_TENANT_ID        = 'mock-tenant'
+    ARM_SUBSCRIPTION_ID  = '00000000-0000-0000-0000-000000000001'
+    CI_STATE_ACCOUNT    = 'mockstate'
+    CI_STATE_CONTAINER  = 'private'
+    CI_CHECKOUT_REF      = ('a' * 40)
+    GITHUB_REPOSITORY    = 'example/terraform-library'
+    GITHUB_RUN_ID        = '123'
+    GITHUB_RUN_ATTEMPT   = '1'
+    GITHUB_STEP_SUMMARY  = ''
+}
+foreach ($key in $settings.Keys) {
+    $saved[$key] = [Environment]::GetEnvironmentVariable($key)
+    [Environment]::SetEnvironmentVariable($key, $settings[$key])
+}
+$group = "/subscriptions/$env:ARM_SUBSCRIPTION_ID/resourceGroups/rg-example-mock"
+$primary = "$group/providers/Microsoft.Network/virtualNetworks/vnet-example-test"
+$groupChange = @{
+    mode = 'managed'; type = 'azurerm_resource_group'
+    change = @{ actions = @('create'); after = @{ name = 'rg-example-mock' } }
+}
+$randomChange = @{
+    mode = 'managed'; type = 'random_string'; address = 'module.example.random_string.suffix'
+    change = @{ actions = @('create'); after = @{ result = 'mock' } }
+}
+
+function terraform {
+    $arguments = @($args)
+    $global:LASTEXITCODE = 0
+    switch ($arguments[1]) {
+        { $_ -in @('init', 'validate') } { return }
+        'plan' {
+            if ($arguments -contains '-detailed-exitcode' -and $fake.drift) { $global:LASTEXITCODE = 2 }
+            return
+        }
+        'show' {
+            $path = $arguments[-1]
+            if ($path -like '*initial.tfplan') { return (@{ resource_changes = @($randomChange, $groupChange) } | ConvertTo-Json -Depth 15) }
+            if ($path -like '*helpers.tfplan') {
+                $changes = if ($fake.unsafe_bootstrap) { @($randomChange, $groupChange) } else { @($randomChange) }
+                return (@{ resource_changes = $changes } | ConvertTo-Json -Depth 15)
+            }
+            if ($path -like '*example.tfplan') { return (@{ resource_changes = @($groupChange) } | ConvertTo-Json -Depth 15) }
+            return (@{ values = @{ root_module = @{ resources = @(
+                @{ type = 'azapi_resource'; values = @{ id = $primary; name = 'vnet-example-test'; type = 'Microsoft.Network/virtualNetworks@2024-07-01' } }
+            ) } } } | ConvertTo-Json -Depth 15)
+        }
+        'apply' {
+            if ($arguments[-1] -like '*helpers.tfplan') { $fake.helpers_applied = $true; return }
+            if (-not $fake.ledger -or $fake.ledger.phase -ne 'applying') { throw 'Azure apply started without its private ledger.' }
+            $fake.apply_started = $true
+            $fake.exists = $true
+            if ($fake.apply_failure) { $global:LASTEXITCODE = 1 }
+            return
+        }
+        'destroy' {
+            $fake.destroy_called = $true
+            if ($fake.destroy_failure) { $global:LASTEXITCODE = 1 } else { $fake.exists = $false }
+            return
+        }
+        'state' { return }
+        default { throw "Unexpected Terraform command in lifecycle test: $($arguments[1])." }
+    }
+}
+
+function az {
+    $arguments = @($args)
+    $global:LASTEXITCODE = 0
+    $command = $arguments[0..1] -join ' '
+    switch ($command) {
+        'storage blob' {
+            switch ($arguments[2]) {
+                'upload' {
+                    $file = $arguments[[array]::IndexOf($arguments, '--file') + 1]
+                    $fake.ledger = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+                    return
+                }
+                'list' { return (ConvertTo-Json -InputObject @(@{ name = 'ledgers/example/terraform-library/123-1/virtual-network.json' })) }
+                'download' {
+                    $file = $arguments[[array]::IndexOf($arguments, '--file') + 1]
+                    $fake.ledger | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $file
+                    return
+                }
+                default { throw 'Unexpected blob operation in lifecycle test.' }
+            }
+        }
+        'group exists' { return ($fake.exists | ConvertTo-Json) }
+        'resource show' { return (@{ name = 'vnet-example-test' } | ConvertTo-Json) }
+        'group delete' {
+            $name = $arguments[[array]::IndexOf($arguments, '--name') + 1]
+            $subscription = $arguments[[array]::IndexOf($arguments, '--subscription') + 1]
+            if ("/subscriptions/$subscription/resourceGroups/$name" -ne $group) { throw 'Recovery attempted an unrecorded group.' }
+            $fake.delete_count++
+            $fake.exists = $false
+            return
+        }
+        default { throw "Unexpected Azure command in lifecycle test: $command." }
+    }
+}
+
+function Start-Sleep { }
+
+try {
+    foreach ($scenario in @('success', 'apply_failure', 'drift', 'destroy_failure', 'unsafe_bootstrap', 'existing_group')) {
+        $fake = @{
+            exists = ($scenario -eq 'existing_group'); ledger = $null; helpers_applied = $false
+            apply_started = $false; destroy_called = $false; delete_count = 0
+            apply_failure = ($scenario -eq 'apply_failure'); drift = ($scenario -eq 'drift')
+            destroy_failure = ($scenario -eq 'destroy_failure'); unsafe_bootstrap = ($scenario -eq 'unsafe_bootstrap')
+        }
+        $failure = $null
+        try {
+            & (Join-Path $PSScriptRoot 'Invoke-Example.ps1') -Module virtual-network *> (Join-Path $temporary "$scenario.log")
+        } catch { $failure = $_ }
+        if ($scenario -eq 'success') {
+            if ($failure) { throw $failure }
+            if (-not $fake.helpers_applied -or -not $fake.destroy_called -or $fake.ledger.phase -ne 'destroyed') {
+                throw 'Successful example lifecycle omitted helper initialization, destruction or ledger completion.'
+            }
+        } elseif (-not $failure) { throw "Lifecycle scenario $scenario unexpectedly succeeded." }
+        if ($scenario -in @('apply_failure', 'drift', 'destroy_failure') -and -not $fake.destroy_called) {
+            throw "Lifecycle scenario $scenario did not attempt destruction."
+        }
+        if ($scenario -in @('unsafe_bootstrap', 'existing_group') -and $fake.apply_started) {
+            throw "Lifecycle scenario $scenario started an unsafe Azure deployment."
+        }
+        if ($scenario -eq 'destroy_failure') {
+            & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' -Module storage-account *> (Join-Path $temporary 'other-module.log')
+            if (-not $fake.exists -or $fake.delete_count -ne 0 -or $fake.ledger.phase -ne 'applying') {
+                throw 'Module-scoped cleanup changed another module deployment.'
+            }
+            $recoveryFailed = $false
+            try {
+                & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' -Module virtual-network -FailIfRecoveryNeeded *> (Join-Path $temporary 'recovery.log')
+            } catch { $recoveryFailed = $true }
+            if (-not $recoveryFailed -or $fake.exists -or $fake.delete_count -ne 1 -or $fake.ledger.phase -ne 'recovered') {
+                throw 'Fallback recovery did not delete exactly the recorded group and retain a failed validation result.'
+            }
+            $fake.exists = $true
+            $replacementRejected = $false
+            try {
+                & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' *> (Join-Path $temporary 'replacement.log')
+            } catch { $replacementRejected = $true }
+            if (-not $replacementRejected -or $fake.delete_count -ne 1) { throw 'Recovery did not protect a replacement group.' }
+        }
+        Write-Host "Mocked example lifecycle: $scenario passed."
+    }
+}
+finally {
+    foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
+    Remove-Item -LiteralPath $temporary -Recurse -Force
+}
