@@ -1,0 +1,541 @@
+tests\unit\diagnostic_settings.tftest.hcl... in progress
+  run "normalize_storage_service_metrics"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "storage_account_accepts_capacity_metric_category"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "storage_account_rejects_unsupported_metric_category"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\diagnostic_settings.tftest.hcl... tearing down
+tests\unit\diagnostic_settings.tftest.hcl... pass
+tests\unit\fqdn.tftest.hcl... in progress
+  run "fqdn_uses_commercial_suffix"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "fqdn_uses_us_government_suffix"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "fqdn_uses_china_suffix"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "fqdn_ignores_nested_routing_endpoints"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "fqdn_keys_track_declared_subresources"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "fqdn_empty_without_subresources"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\fqdn.tftest.hcl... tearing down
+tests\unit\fqdn.tftest.hcl... pass
+tests\unit\identity.tftest.hcl... in progress
+  run "no_identity"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "system_assigned"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "user_assigned_only"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "system_and_user_assigned"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\identity.tftest.hcl... tearing down
+tests\unit\identity.tftest.hcl... pass
+tests\unit\moved_resources.tftest.hcl... in progress
+  run "create_pre_0_7_state"... pass
+  run "migrate_each_resource_key"... pass
+tests\unit\moved_resources.tftest.hcl... tearing down
+tests\unit\moved_resources.tftest.hcl... pass
+tests\unit\network_acls.tftest.hcl... in progress
+  run "default_no_network_rules"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "default_deny"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "bypass_none_emits_string_none"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "ip_rules_mapped_to_action_allow"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "private_link_access_emits_resource_access_rules"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\network_acls.tftest.hcl... tearing down
+tests\unit\network_acls.tftest.hcl... pass
+tests\unit\parent_id.tftest.hcl... in progress
+  run "valid_parent_id_extracts_rg_name"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "invalid_parent_id_rejected"... pass
+tests\unit\parent_id.tftest.hcl... tearing down
+tests\unit\parent_id.tftest.hcl... pass
+tests\unit\private_endpoint_edge_zone.tftest.hcl... in progress
+  run "root_edge_zone_propagates_to_private_endpoint"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "regional_root_output_reports_null_edge_zone"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "regional_private_endpoint_omits_extended_location"... pass
+tests\unit\private_endpoint_edge_zone.tftest.hcl... tearing down
+tests\unit\private_endpoint_edge_zone.tftest.hcl... pass
+tests\unit\private_endpoint_interface.tftest.hcl... in progress
+  run "subresource_name_is_still_required"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "supplied_subresource_name_is_accepted"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "member_name_overrides_the_subresource_name"... pass
+  run "lock_notes_are_honoured"... pass
+  run "omitted_lock_notes_fall_back_to_the_lock_kind"... pass
+tests\unit\private_endpoint_interface.tftest.hcl... tearing down
+tests\unit\private_endpoint_interface.tftest.hcl... pass
+tests\unit\retry_timeouts.tftest.hcl... in progress
+  run "retry_default_storage_contention"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "retry_explicitly_disabled"... pass
+  run "retry_regex_override"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "retry_propagated"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "timeouts_null_omitted"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "timeouts_emitted"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\retry_timeouts.tftest.hcl... tearing down
+tests\unit\retry_timeouts.tftest.hcl... pass
+tests\unit\sku_name.tftest.hcl... in progress
+tests\unit\sku_name.tftest.hcl... tearing down
+
+Error: could not create provider instance: fork/exec .terraform/providers/registry.terraform.io/hashicorp/random/3.9.1/windows_386/terraform-provider-random_v3.9.1_x5.exe: The process cannot access the file because it is being used by another process.
+
+tests\unit\sku_name.tftest.hcl... fail
+tests\unit\smart_access_tier.tftest.hcl... in progress
+  run "smart_valid"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "smart_valid_newer_api_version"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "smart_api_too_old"... pass
+  run "smart_invalid_sku"... pass
+  run "hot_unaffected"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\smart_access_tier.tftest.hcl... tearing down
+tests\unit\smart_access_tier.tftest.hcl... pass
+tests\unit\static_website.tftest.hcl... in progress
+  run "static_website_api_version_default_is_supported"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "static_website_module_instantiated"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "static_website_coexists_with_blob_properties"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+  run "static_website_omitted_when_null"... pass
+
+Warning: Deprecated value used
+
+  on outputs.tf line 115, in output "resource":
+ 115:   value       = azapi_resource.this
+
+  The deprecation originates from azapi_resource.this.retry.multiplier
+
+The `multiplier` attribute is deprecated and will be removed in a future
+version.
+
+(and one more similar warning elsewhere)
+
+tests\unit\static_website.tftest.hcl... tearing down
+tests\unit\static_website.tftest.hcl... pass
+
+Failure! 45 passed, 0 failed.

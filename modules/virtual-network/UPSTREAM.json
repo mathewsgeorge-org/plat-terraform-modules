@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/Azure/terraform-azurerm-avm-res-network-virtualnetwork",
+  "tag": "v0.23.0",
+  "commit": "874b2d1ce38cd59ca0759d416cb3e174c2543ffb",
+  "license": "MIT",
+  "customizations": "CUSTOMIZATIONS.md"
+}

@@ -1,0 +1,5 @@
+{
+  "repository": "https://github.com/Azure/terraform-azurerm-avm-res-storage-storageaccount",
+  "version": "v0.11.0",
+  "commit": "226f9bbefcc9299ad46f6263fc9005edb39a38e5"
+}

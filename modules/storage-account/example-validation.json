@@ -1,0 +1,62 @@
+[
+  {
+    "example": "complete",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "customer-managed-key",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "data_lake_gen2",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "default",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "list_keys_ephemeral",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "local_user",
+    "init": 1,
+    "validate": -1
+  },
+  {
+    "example": "management-policy",
+    "init": 1,
+    "validate": -1
+  },
+  {
+    "example": "private-endpoint-basic",
+    "init": 1,
+    "validate": -1
+  },
+  {
+    "example": "private-endpoint-manage_dns_zone_group",
+    "init": 1,
+    "validate": -1
+  },
+  {
+    "example": "private-endpoint-static-ip",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "private-endpoint-unmanage_dns_zone_group",
+    "init": 0,
+    "validate": 0
+  },
+  {
+    "example": "provisioned_billing_model_version",
+    "init": 0,
+    "validate": 0
+  }
+]

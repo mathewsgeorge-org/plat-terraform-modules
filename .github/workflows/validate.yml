@@ -1,0 +1,77 @@
+name: Validate Terraform library
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  modules:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - directory: modules\naming
+            test_filter: ""
+          - directory: modules\virtual-network
+            test_filter: tests\naming.tftest.hcl
+          - directory: modules\storage-account
+            test_filter: tests\naming.tftest.hcl
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ${{ matrix.directory }}
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.0"
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -no-color
+      - run: terraform validate -no-color
+      - name: Run naming tests without Azure credentials
+        run: |
+          if ("${{ matrix.test_filter }}" -eq "") {
+            terraform test -no-color
+          } else {
+            terraform test "-filter=${{ matrix.test_filter }}" -no-color
+          }
+
+  inherited-examples:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [virtual-network, storage-account]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.0"
+          terraform_wrapper: false
+      - name: Validate inherited examples without deployment
+        run: |
+          $examples = Get-ChildItem "modules\${{ matrix.module }}\examples" -Directory
+          foreach ($example in $examples) {
+            Write-Output "::group::$($example.Name)"
+            terraform "-chdir=$($example.FullName)" init -backend=false -input=false -no-color
+            if ($LASTEXITCODE -ne 0) { throw "Initialization failed: $($example.FullName)" }
+            terraform "-chdir=$($example.FullName)" validate -no-color
+            if ($LASTEXITCODE -ne 0) { throw "Validation failed: $($example.FullName)" }
+            Write-Output "::endgroup::"
+          }
