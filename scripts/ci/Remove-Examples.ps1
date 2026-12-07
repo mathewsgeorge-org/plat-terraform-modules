@@ -16,7 +16,8 @@ $listPrefix = if ($RunIdentity) { "$prefix$RunIdentity/" } else { $prefix }
 $blobs = @(Invoke-CiAzureJson @(
     'storage', 'blob', 'list', '--account-name', $env:CI_STATE_ACCOUNT,
     '--container-name', $env:CI_STATE_CONTAINER, '--prefix', $listPrefix,
-    '--num-results', '*', '--auth-mode', 'login'
+    # Keep the unlimited-results wildcard attached to its flag to avoid native filename globbing.
+    '--num-results=*', '--auth-mode', 'login'
 ))
 $recovered = 0
 foreach ($blob in $blobs) {

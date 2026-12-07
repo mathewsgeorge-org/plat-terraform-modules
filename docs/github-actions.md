@@ -257,6 +257,10 @@ normal teardown problem is visible.
 from the default branch. It processes example ledgers older than 24 hours only
 after verifying that their originating GitHub run has completed.
 
+Ledger enumeration requests all matching blobs, not only the default first 5,000.
+The unlimited-results option is passed as `--num-results=*` in one native argument
+to prevent PowerShell from expanding a standalone wildcard into checkout filenames.
+
 Before any deletion it validates repository, subscription, run identity, module,
 state key, source commit, expiry and the pre-deployment absence proof. It deletes
 only exact resource-group IDs in a matching ledger and waits for deletion.

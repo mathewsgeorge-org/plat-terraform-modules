@@ -86,7 +86,12 @@ function az {
                     $fake.ledger = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
                     return
                 }
-                'list' { return (ConvertTo-Json -InputObject @(@{ name = 'ledgers/example/terraform-library/123-1/virtual-network.json' })) }
+                'list' {
+                    if ($arguments -contains '*' -or $arguments -notcontains '--num-results=*') {
+                        throw 'Blob listing must request all results without a standalone wildcard argument.'
+                    }
+                    return (ConvertTo-Json -InputObject @(@{ name = 'ledgers/example/terraform-library/123-1/virtual-network.json' }))
+                }
                 'download' {
                     $file = $arguments[[array]::IndexOf($arguments, '--file') + 1]
                     $fake.ledger | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $file
