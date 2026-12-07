@@ -6,7 +6,7 @@ The root entry workflow, `validate.yml`, handles pull requests, pushes to `main`
 and manual dispatch. It selects affected modules and calls
 `terraform-validation.yml` separately for each one:
 
-1. Formatting and validation of the selected module.
+1. Formatting, TFLint and validation of the selected module.
 2. Every top-level naming/mock test file and every inherited unit suite.
 3. Validation of the retained default examples.
 4. For VNet: both existing real-Azure integration suites, including the import and
@@ -24,6 +24,7 @@ and manual dispatch. It selects affected modules and calls
 | `modules/storage-account/**` | Storage Account only |
 | `modules/naming/**` | Naming, Virtual Network and Storage Account |
 | `scripts/ci/**`, `tests/**`, `.github/workflows/**` or root `.tf` files | All three |
+| Root `.tflint.hcl` | All three |
 | An unrecognized module under `modules/**` | All three existing modules; add explicit routing and validation when introducing a new module |
 | Documentation only (`.md`, `.markdown` or files under `docs/`) or unrelated files | None |
 
@@ -46,7 +47,7 @@ path filters that leave the required status waiting forever.
 
 **Existing Terraform source, examples and test fixtures are not modified by CI.**
 No Makefile, substitute drive, global Git change or root examples directory is
-required. Ubuntu GitHub-hosted runners use Terraform 1.17.0 and PowerShell Core.
+required. Ubuntu GitHub-hosted runners use Terraform 1.17.0, TFLint 0.66.0 and PowerShell Core.
 Actions are pinned to immutable commits.
 
 All workflow script steps use PowerShell Core. Commit context and status reporting
@@ -56,15 +57,31 @@ The status-reporting jobs remain checkout-free and keep their existing permissio
 
 ## Simple workflow steps
 
-The reusable workflow runs standard Terraform commands directly:
+The reusable workflow runs Terraform and TFLint commands directly:
 
-1. `terraform init`, `terraform fmt -check -recursive` and `terraform validate`.
+1. `terraform init`, `terraform fmt -check -recursive`, `tflint --init`,
+   `tflint --format=compact` and `terraform validate`.
 2. `terraform test` for naming/mock tests.
 3. `terraform init -test-directory=tests/unit` and
    `terraform test -test-directory=tests/unit` for resource-module unit tests.
-4. `terraform init` and `terraform validate` in the default example.
+4. `terraform init`, `tflint --format=compact` and `terraform validate` in the default example.
 5. After Azure login, `terraform init -test-directory=tests/integration` and
    `terraform test -test-directory=tests/integration`.
+
+### TFLint
+
+TFLint runs in the credential-free `checks` job for every selected module, before
+Terraform tests or Azure deployment. The setup action is pinned to an immutable
+commit and installs TFLint 0.66.0. Initialization and lint findings fail the job;
+there is no `--force` or continue-on-error bypass.
+
+Both commands explicitly use the repository's [`.tflint.hcl`](../.tflint.hcl).
+Its bundled Terraform ruleset uses the `recommended` preset. Linting covers the
+selected module and its locally referenced child modules, plus a separate check
+of the default example. Test fixtures and downloaded dependencies are outside the
+lint scope; fixture behavior and migration snapshots remain unchanged. No Azure
+credentials or external provider ruleset downloads are required.
+Changing the shared configuration selects all three module pipelines.
 
 Scripts are retained for logic that is not a single Terraform command: module
 selection, sanitized test reporting, helper tests, the example deployment and

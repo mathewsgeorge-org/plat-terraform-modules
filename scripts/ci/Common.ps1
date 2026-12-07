@@ -29,14 +29,14 @@ function Get-CiModuleDirectory {
 }
 
 # Choose module pipelines from changed Git paths, skipping Markdown files and documentation directories.
-# Shared naming/CI changes or unfamiliar modules select all three; unrelated paths select none.
+# Shared naming/CI/lint changes or unfamiliar modules select all three; unrelated paths select none.
 function Get-CiChangedModules {
     param([string[]] $Paths = @())
     $all = @('naming', 'virtual-network', 'storage-account')
     $selected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($path in $Paths) {
         if ($path -match '\.(md|markdown)$' -or $path -match '(^|/)docs/') { continue }
-        if ($path -match '^(modules/naming/|scripts/ci/|tests/|\.github/workflows/)' -or $path -match '^[^/]+\.tf$') {
+        if ($path -eq '.tflint.hcl' -or $path -match '^(modules/naming/|scripts/ci/|tests/|\.github/workflows/)' -or $path -match '^[^/]+\.tf$') {
             return $all
         }
         if ($path -match '^modules/(virtual-network|storage-account)/') {

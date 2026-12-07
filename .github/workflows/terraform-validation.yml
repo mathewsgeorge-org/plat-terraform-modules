@@ -47,6 +47,13 @@ jobs:
           terraform_version: "1.17.0"
           terraform_wrapper: false
 
+      # Install the pinned linter without wrapping its native exit codes.
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: "v0.66.0"
+          tflint_wrapper: false
+
       # Exercise routing, reporting and cleanup safeguards with fake commands.
       - name: Validate CI helper logic
         if: inputs.module == 'naming'
@@ -62,6 +69,14 @@ jobs:
       # Reject formatting drift across the module and its fixtures.
       - name: Check formatting
         run: terraform fmt -check -recursive
+
+      # Load the shared Terraform-language rules without Azure credentials.
+      - name: Initialize TFLint
+        run: tflint --init "--config=$(Join-Path $env:GITHUB_WORKSPACE '.tflint.hcl')"
+
+      # Reject lint findings in the selected module and its local child modules.
+      - name: Lint module and child modules
+        run: tflint --format=compact "--config=$(Join-Path $env:GITHUB_WORKSPACE '.tflint.hcl')"
 
       # Detect schema and type errors before tests or resource deployment.
       - name: Validate module
@@ -94,6 +109,12 @@ jobs:
         if: inputs.module != 'naming'
         working-directory: modules/${{ inputs.module }}/examples/default
         run: terraform init -backend=false -input=false -no-color
+
+      # Apply the same lint rules to the default example and its local child modules.
+      - name: Lint default example
+        if: inputs.module != 'naming'
+        working-directory: modules/${{ inputs.module }}/examples/default
+        run: tflint --format=compact "--config=$(Join-Path $env:GITHUB_WORKSPACE '.tflint.hcl')"
 
       # Check example wiring before its separate cloud deployment.
       - name: Validate default example
