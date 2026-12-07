@@ -90,7 +90,7 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: terraform-ci
+    environment: mat-terraform-ci
     permissions:
       contents: read
       id-token: write
@@ -156,7 +156,7 @@ jobs:
     needs: [checks, azure]
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    environment: terraform-ci
+    environment: mat-terraform-ci
     permissions:
       contents: read
       id-token: write

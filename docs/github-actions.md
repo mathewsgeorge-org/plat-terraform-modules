@@ -155,13 +155,18 @@ Create two environments:
 
 | Environment | Protection |
 | --- | --- |
-| `terraform-ci` | Required trusted reviewers; prevent self-approval where available. Approve only the exact reviewed Terraform/workflow/script commit. |
+| `mat-terraform-ci` | Required trusted reviewers; prevent self-approval where available. Approve only the exact reviewed Terraform/workflow/script commit. |
 | `terraform-ci-cleanup` | Permit only the default branch. The scheduled janitor needs unattended execution, so do not require manual reviewers here. |
 
 Add a matching Azure federated credential for each environment. Use a separate
 cleanup identity if your organization requires a split between deployment and
 recovery permissions; it needs the documented test-subscription deletion and
 state-container permissions.
+
+Azure tests and immediate cleanup use `mat-terraform-ci`. Configure its variables
+and an Azure federated credential matching the actual OIDC subject ending in
+`environment:mat-terraform-ci`; a credential for `terraform-ci` will not match.
+Scheduled cleanup continues to use the separate `terraform-ci-cleanup` environment.
 
 Set these **environment variables** in both environments:
 
@@ -186,7 +191,7 @@ source to GitHub Actions where supported. Do not select only a credential-free
 matrix job as the merge gate.
 
 - Same-repository PRs run credential-free checks first. Azure stages then wait
-  for approval through `terraform-ci`.
+  for approval through `mat-terraform-ci`.
 - Fork and Dependabot PRs run credential-free checks but receive no Azure
   credentials automatically. Their relevant runs do not claim full validation.
 - The final status is successful only when every required stage and cleanup
