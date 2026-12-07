@@ -12,8 +12,13 @@ module "regions" {
 }
 
 resource "random_integer" "region_index" {
-  max = length(module.regions.regions) - 1
+  max = length(local.approved_regions) - 1
   min = 0
+}
+
+locals {
+  approved_regions = [for region in module.regions.regions : region if contains(["westeurope", "northeurope", "uksouth", "ukwest", "eastus", "eastus2", "westus2", "westus3"], region.name)]
+  selected_region  = local.approved_regions[random_integer.region_index.result].name
 }
 
 resource "random_string" "suffix" {
@@ -25,7 +30,7 @@ resource "random_string" "suffix" {
 }
 
 resource "azapi_resource" "resource_group" {
-  location               = module.regions.regions[random_integer.region_index.result].name
+  location               = local.selected_region
   name                   = "rg-avm-import-${random_string.suffix.result}"
   parent_id              = "/subscriptions/${data.azapi_client_config.current.subscription_id}"
   type                   = "Microsoft.Resources/resourceGroups@2024-03-01"

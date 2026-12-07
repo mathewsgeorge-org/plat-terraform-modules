@@ -33,6 +33,11 @@ AVM release.
 - Existing import/adoption fixtures intentionally preserve explicit resource
   names. Existing mocked tests retain explicit compatibility names and now
   supply naming identity; `tests/naming.tftest.hcl` covers generated integration.
+- Both real-Azure integration fixtures randomly select recommended, non-EUAP
+  regions filtered to the shared naming policy's eight approved regions, matching
+  the examples. Their import/adopt/detach and parent-update lifecycles are
+  unchanged. Mocked unit tests cover the region filtering without deploying Azure
+  resources.
 
 ## Maintenance and validation
 
