@@ -45,46 +45,14 @@ jobs:
           persist-credentials: false
 
       # Authorize cloud execution only for trusted runs or an explicitly reviewed PR head.
-      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+      - name: Resolve workflow context
         id: context
+        shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           REQUESTED_PR: ${{ inputs.pr_number }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-        with:
-          script: |
-            const repository = `${context.repo.owner}/${context.repo.repo}`;
-            const pr = context.payload.pull_request;
-            let sha = pr ? pr.head.sha : context.sha;
-            let base = pr ? pr.base.sha : context.payload.before;
-            let pullRequest = Boolean(pr);
-            let authorized = !pr || (pr.head.repo?.full_name === repository && context.actor !== 'dependabot[bot]');
-            let publish = authorized;
-            if (context.eventName === 'workflow_dispatch') {
-              const number = process.env.REQUESTED_PR || '';
-              const expected = process.env.EXPECTED_SHA || '';
-              if (Boolean(number) !== Boolean(expected)) throw new Error('Supply both pr_number and expected_sha.');
-              if (number) {
-                if (!/^[1-9][0-9]*$/.test(number) || !/^[a-f0-9]{40}$/i.test(expected)) {
-                  throw new Error('Invalid PR number or immutable head SHA.');
-                }
-                const {data: reviewed} = await github.rest.pulls.get({...context.repo, pull_number: Number(number)});
-                if (reviewed.state !== 'open' || reviewed.head.sha !== expected) {
-                  throw new Error('The PR must be open and still have the explicitly reviewed head SHA.');
-                }
-                sha = expected;
-                base = reviewed.base.sha;
-                pullRequest = true;
-              } else {
-                base = '';
-              }
-              authorized = true;
-              publish = true;
-            }
-            core.setOutput('checkout_ref', sha);
-            core.setOutput('cloud_authorized', String(authorized));
-            core.setOutput('publish', String(publish));
-            core.setOutput('base_ref', base && !/^0+$/.test(base) ? base : '');
-            core.setOutput('pull_request', String(pullRequest));
+        run: ./scripts/ci/Resolve-WorkflowContext.ps1
 
       # Route source and CI changes to module pipelines; ignore documentation-only edits.
       - name: Select affected modules
@@ -128,21 +96,30 @@ jobs:
       statuses: write
     steps:
       # Only authorized runs may update the target commit's required validation status.
-      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+      - name: Mark validation pending
+        shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           CAN_PUBLISH: ${{ needs.resolve.outputs.publish }}
           TARGET_SHA: ${{ needs.resolve.outputs.checkout_ref }}
-        with:
-          script: |
-            if (process.env.CAN_PUBLISH !== 'true') {
-              core.info('Read-only fork/bot run: cloud validation requires a reviewed manual run.');
-              return;
-            }
-            await github.rest.repos.createCommitStatus({
-              ...context.repo, sha: process.env.TARGET_SHA, context: 'terraform-validation',
-              state: 'pending', description: 'Terraform validation is running.',
-              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
-            });
+        run: |
+          if ($env:CAN_PUBLISH -cne 'true') {
+            Write-Host 'Read-only fork/bot run: cloud validation requires a reviewed manual run.'
+            exit 0
+          }
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept        = 'application/vnd.github+json'
+          }
+          $body = @{
+            state       = 'pending'
+            context     = 'terraform-validation'
+            description = 'Terraform validation is running.'
+            target_url  = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          }
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/statuses/$env:TARGET_SHA"
+          Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json' `
+            -Body ($body | ConvertTo-Json -Compress) -ErrorAction Stop | Out-Null
 
   # Stage 3: Validate selected modules independently so one failure does not cancel others.
   validation:
@@ -172,28 +149,44 @@ jobs:
       statuses: write
     steps:
       # Reject incomplete validation and summarize documentation-only runs as not applicable.
-      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+      - name: Report validation result
+        shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           CAN_PUBLISH: ${{ needs.resolve.outputs.publish }}
           TARGET_SHA: ${{ needs.resolve.outputs.checkout_ref }}
           RESOLVE_RESULT: ${{ needs.resolve.result }}
           PENDING_RESULT: ${{ needs.pending.result }}
           VALIDATION_RESULT: ${{ needs.validation.result }}
           RELEVANT: ${{ needs.resolve.outputs.relevant }}
-        with:
-          script: |
-            const passed = process.env.RESOLVE_RESULT === 'success'
-              && process.env.PENDING_RESULT === 'success'
-              && process.env.VALIDATION_RESULT === (process.env.RELEVANT === 'false' ? 'skipped' : 'success');
-            const description = passed
-              ? (process.env.RELEVANT === 'false' ? 'Not applicable: no Terraform/CI changes.' : 'All required tests and cleanup passed.')
-              : 'Validation failed, was cancelled, or required cloud checks were not authorized.';
-            if (process.env.CAN_PUBLISH === 'true' && process.env.TARGET_SHA) {
-              await github.rest.repos.createCommitStatus({
-                ...context.repo, sha: process.env.TARGET_SHA, context: 'terraform-validation',
-                state: passed ? 'success' : 'failure', description,
-                target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
-              });
+        run: |
+          $expectedValidation = if ($env:RELEVANT -ceq 'false') { 'skipped' } else { 'success' }
+          $passed = $env:RESOLVE_RESULT -ceq 'success' -and
+            $env:PENDING_RESULT -ceq 'success' -and
+            $env:VALIDATION_RESULT -ceq $expectedValidation
+          $description = if ($passed) {
+            if ($env:RELEVANT -ceq 'false') {
+              'Not applicable: no Terraform/CI changes.'
+            } else {
+              'All required tests and cleanup passed.'
             }
-            await core.summary.addHeading('Terraform validation').addRaw(description).write();
-            if (!passed) core.setFailed(description);
+          } else {
+            'Validation failed, was cancelled, or required cloud checks were not authorized.'
+          }
+          if ($env:CAN_PUBLISH -ceq 'true' -and $env:TARGET_SHA) {
+            $headers = @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept        = 'application/vnd.github+json'
+            }
+            $body = @{
+              state       = if ($passed) { 'success' } else { 'failure' }
+              context     = 'terraform-validation'
+              description = $description
+              target_url  = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            }
+            $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/statuses/$env:TARGET_SHA"
+            Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json' `
+              -Body ($body | ConvertTo-Json -Compress) -ErrorAction Stop | Out-Null
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "# Terraform validation`n`n$description"
+          if (-not $passed) { throw $description }

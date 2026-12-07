@@ -1,10 +1,14 @@
-# Exercise module routing, sanitized reports and cleanup ownership safeguards without Azure deployments.
+# Exercise workflow trust/context, module routing, sanitized reports and cleanup ownership without deployments.
 
 [CmdletBinding()]
 param()
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
-$names = @('GITHUB_REPOSITORY', 'ARM_SUBSCRIPTION_ID', 'RUNNER_TEMP', 'GITHUB_STEP_SUMMARY')
+$names = @(
+    'GITHUB_REPOSITORY', 'ARM_SUBSCRIPTION_ID', 'RUNNER_TEMP', 'GITHUB_STEP_SUMMARY',
+    'GITHUB_EVENT_PATH', 'GITHUB_EVENT_NAME', 'GITHUB_SHA', 'GITHUB_ACTOR', 'GITHUB_API_URL',
+    'GITHUB_OUTPUT', 'GH_TOKEN', 'REQUESTED_PR', 'EXPECTED_SHA'
+)
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 $temporary = Join-Path ([System.IO.Path]::GetTempPath()) "avm-ci-helpers-$([guid]::NewGuid().ToString('N'))"
@@ -15,6 +19,18 @@ function Assert-Rejected {
     $rejected = $false
     try { & $Operation } catch { $rejected = $true }
     if (-not $rejected) { throw "Safety check did not reject $Name." }
+}
+
+# Return a fake reviewed PR for context tests; reject unexpected requests without contacting GitHub.
+function Invoke-RestMethod {
+    [CmdletBinding()]
+    param([string] $Method, [string] $Uri, [hashtable] $Headers)
+    if ($Method -cne 'Get' -or $Uri -cne "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/pulls/42" -or
+        $Headers.Authorization -cne "Bearer $env:GH_TOKEN") {
+        throw 'Unexpected GitHub API request in workflow-context test.'
+    }
+    $contextApi.requests++
+    $contextApi.reviewed
 }
 
 try {
@@ -59,6 +75,90 @@ try {
     }
     Write-Host 'Module change-selection tests passed (12 cases).'
     $env:GITHUB_REPOSITORY = 'example/terraform-library'
+    $env:GITHUB_API_URL = 'https://github.invalid'
+    $env:GH_TOKEN = 'mock-github-token'
+    $env:GITHUB_EVENT_PATH = Join-Path $temporary 'github-event.json'
+    $env:GITHUB_OUTPUT = Join-Path $temporary 'context-output.txt'
+    $headSha = 'a' * 40
+    $baseSha = 'b' * 40
+    $dispatchSha = 'c' * 40
+    $env:GITHUB_SHA = $dispatchSha
+    $contextScript = Join-Path $PSScriptRoot 'Resolve-WorkflowContext.ps1'
+    $sameRepoPr = @{ head = @{ sha = $headSha; repo = @{ full_name = $env:GITHUB_REPOSITORY } }; base = @{ sha = $baseSha } }
+    $forkPr = @{ head = @{ sha = $headSha; repo = @{ full_name = 'fork/terraform-library' } }; base = @{ sha = $baseSha } }
+    $deletedRepoPr = @{ head = @{ sha = $headSha; repo = $null }; base = @{ sha = $baseSha } }
+    $workflowCases = @(
+        @{ name = 'same-repository-pr'; event = @{ pull_request = $sameRepoPr }; authorized = 'true' }
+        @{ name = 'fork-pr'; event = @{ pull_request = $forkPr }; authorized = 'false' }
+        @{ name = 'dependabot-pr'; event = @{ pull_request = $sameRepoPr }; actor = 'dependabot[bot]'; authorized = 'false' }
+        @{ name = 'deleted-head-repository'; event = @{ pull_request = $deletedRepoPr }; authorized = 'false' }
+        @{
+            name = 'push'; event_name = 'push'; event = @{ before = $baseSha }; authorized = 'true'
+            sha = $dispatchSha; pull_request = 'false'
+        }
+        @{
+            name = 'first-push'; event_name = 'push'; event = @{ before = ('0' * 40) }; authorized = 'true'
+            sha = $dispatchSha; base = ''; pull_request = 'false'
+        }
+        @{
+            name = 'manual-all-modules'; event_name = 'workflow_dispatch'; event = @{}; authorized = 'true'
+            sha = $dispatchSha; base = ''; pull_request = 'false'
+        }
+        @{
+            name = 'manual-reviewed-fork'; event_name = 'workflow_dispatch'; event = @{}; authorized = 'true'
+            number = '42'; expected = $headSha; requests = 1
+        }
+    )
+    foreach ($case in $workflowCases) {
+        $env:GITHUB_EVENT_NAME = if ($case.ContainsKey('event_name')) { $case.event_name } else { 'pull_request' }
+        $env:GITHUB_ACTOR = if ($case.ContainsKey('actor')) { $case.actor } else { 'reviewer' }
+        $env:REQUESTED_PR = [string]$case['number']
+        $env:EXPECTED_SHA = [string]$case['expected']
+        $case.event | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $env:GITHUB_EVENT_PATH
+        Set-Content -LiteralPath $env:GITHUB_OUTPUT -Value '' -NoNewline
+        $contextApi = @{ requests = 0; reviewed = @{ state = 'open'; head = @{ sha = $headSha }; base = @{ sha = $baseSha } } }
+        & $contextScript
+        $values = Get-Content -LiteralPath $env:GITHUB_OUTPUT -Raw | ConvertFrom-StringData
+        $expectedOutputs = @{
+            checkout_ref     = if ($case.ContainsKey('sha')) { $case.sha } else { $headSha }
+            cloud_authorized = $case.authorized
+            publish          = $case.authorized
+            base_ref         = if ($case.ContainsKey('base')) { $case.base } else { $baseSha }
+            pull_request     = if ($case.ContainsKey('pull_request')) { $case.pull_request } else { 'true' }
+        }
+        if ($values.Count -ne $expectedOutputs.Count) { throw "Unexpected context output shape for $($case.name)." }
+        foreach ($name in $expectedOutputs.Keys) {
+            if ($values[$name] -cne $expectedOutputs[$name]) { throw "Incorrect $name for context case $($case.name)." }
+        }
+        $expectedRequests = if ($case.ContainsKey('requests')) { $case.requests } else { 0 }
+        if ($contextApi.requests -ne $expectedRequests) { throw "Unexpected API request count for $($case.name)." }
+    }
+    $invalidContexts = @(
+        @{ name = 'missing-reviewed-sha'; number = '42'; expected = '' }
+        @{ name = 'missing-pr-number'; number = ''; expected = $headSha }
+        @{ name = 'invalid-pr-number'; number = '0'; expected = $headSha }
+        @{ name = 'invalid-reviewed-sha'; number = '42'; expected = 'main' }
+        @{ name = 'moved-pr-head'; number = '42'; expected = $headSha; head = ('d' * 40) }
+        @{ name = 'closed-pr'; number = '42'; expected = $headSha; state = 'closed' }
+    )
+    $env:GITHUB_EVENT_NAME = 'workflow_dispatch'
+    @{} | ConvertTo-Json | Set-Content -LiteralPath $env:GITHUB_EVENT_PATH
+    foreach ($case in $invalidContexts) {
+        $env:REQUESTED_PR = $case.number
+        $env:EXPECTED_SHA = $case.expected
+        Set-Content -LiteralPath $env:GITHUB_OUTPUT -Value '' -NoNewline
+        $contextApi = @{
+            requests = 0
+            reviewed = @{
+                state = if ($case.ContainsKey('state')) { $case.state } else { 'open' }
+                head  = @{ sha = if ($case.ContainsKey('head')) { $case.head } else { $headSha } }
+                base  = @{ sha = $baseSha }
+            }
+        }
+        Assert-Rejected { & $contextScript } $case.name
+        if (Get-Content -LiteralPath $env:GITHUB_OUTPUT -Raw) { throw "Rejected context $($case.name) emitted trusted outputs." }
+    }
+    Write-Host "Workflow context checks passed ($($workflowCases.Count) valid and $($invalidContexts.Count) rejected cases)."
     $env:ARM_SUBSCRIPTION_ID = '00000000-0000-0000-0000-000000000001'
     $group = "/subscriptions/$env:ARM_SUBSCRIPTION_ID/resourceGroups/rg-example-123"
     $valid = @{

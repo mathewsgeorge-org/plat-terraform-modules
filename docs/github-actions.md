@@ -49,6 +49,11 @@ No Makefile, substitute drive, global Git change or root examples directory is
 required. Ubuntu GitHub-hosted runners use Terraform 1.17.0 and PowerShell Core.
 Actions are pinned to immutable commits.
 
+All workflow script steps use PowerShell Core. Commit context and status reporting
+use GitHub's event JSON, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY` and REST API with the
+job token (`GH_TOKEN`); no inline JavaScript or `actions/github-script` remains.
+The status-reporting jobs remain checkout-free and keep their existing permissions.
+
 ## Simple workflow steps
 
 The reusable workflow runs standard Terraform commands directly:
@@ -79,15 +84,20 @@ The workflows call these PowerShell scripts. Each script has one job:
 | Script | Simple explanation | Creates Azure resources? |
 | --- | --- | --- |
 | [Common.ps1](../scripts/ci/Common.ps1) | Shared functions for module selection, command execution, sanitized test reports, temporary example wrappers and validated cleanup records. Loaded by workflows and other scripts, not run as a separate test. | Not by itself |
+| [Resolve-WorkflowContext.ps1](../scripts/ci/Resolve-WorkflowContext.ps1) | Reads the GitHub event, selects the exact checkout/comparison commits and emits cloud/status authorization flags. A manually reviewed PR must remain open at the supplied head SHA. | No |
 | [Invoke-Checks.ps1](../scripts/ci/Invoke-Checks.ps1) | Optional local convenience command for formatting, validation, naming/mock and unit tests, and default-example validation. The workflow now runs Terraform directly instead. | No |
 | [Invoke-AzureTests.ps1](../scripts/ci/Invoke-AzureTests.ps1) | Optional convenience command for all integration tests in the selected VNet or Storage module. The workflow now runs Terraform directly instead. Terraform normally removes the test resources afterwards. | Yes |
 | [Invoke-Example.ps1](../scripts/ci/Invoke-Example.ps1) | Deploys the selected default example, checks the deployed names, confirms a second plan has no changes, then destroys the resources and checks they are gone. Records the resource groups before deployment so cleanup can recover them if needed. | Yes |
 | [Remove-Examples.ps1](../scripts/ci/Remove-Examples.ps1) | Removes leftover example resource groups listed in validated cleanup records. Runs for one workflow run with an optional module filter, or for expired records whose runs have finished. It does not clean up integration-test resources. | No; deletes recorded example groups |
-| [Test-Helpers.ps1](../scripts/ci/Test-Helpers.ps1) | Tests module selection, sanitized reporting and shared safety checks, including rejecting invalid cleanup records, resource groups in another subscription and example wrappers inside the repository. | No |
+| [Test-Helpers.ps1](../scripts/ci/Test-Helpers.ps1) | Tests workflow context/trust flags with a fake GitHub API, module selection, sanitized reporting and shared safety checks, including rejecting moved/closed PRs, invalid cleanup records, resource groups in another subscription and example wrappers inside the repository. | No |
 | [Test-ExampleLifecycle.ps1](../scripts/ci/Test-ExampleLifecycle.ps1) | Uses fake Terraform and Azure commands to test example deployment and cleanup logic, including failure and unsafe-deployment scenarios. It does not run real Terraform deployments. | No |
 
 ### How the workflows use the scripts
 
+- **Commit and trust resolution:** `Resolve-WorkflowContext.ps1` runs before module
+  selection. Fork/Dependabot PRs stay credential-free unless explicitly authorized
+  by a manual dispatch for the exact reviewed SHA. Environment approval is still
+  required for the cloud jobs.
 - **Module checks and integration tests:** direct Terraform commands, followed
   by `Write-CiTestReport` from `Common.ps1` to publish sanitized results and
   reject empty/failed suites. The naming job also runs both `Test-*` scripts.
