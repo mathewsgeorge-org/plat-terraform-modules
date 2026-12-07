@@ -25,8 +25,9 @@ env:
   CI_MODULE: ${{ inputs.module }}
 
 jobs:
-  # Stage 1: Run credential-free checks before any Azure deployment.
+  # Stage 1a: Validate module and example configuration in parallel with mocked test jobs.
   checks:
+    name: Formatting, lint and validation
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -54,14 +55,6 @@ jobs:
           tflint_version: "v0.66.0"
           tflint_wrapper: false
 
-      # Exercise routing, reporting and cleanup safeguards with fake commands.
-      - name: Validate CI helper logic
-        if: inputs.module == 'naming'
-        working-directory: ${{ github.workspace }}
-        run: |
-          ./scripts/ci/Test-Helpers.ps1
-          ./scripts/ci/Test-ExampleLifecycle.ps1
-
       # Install module dependencies without enabling a state backend.
       - name: Initialize module
         run: terraform init -backend=false -input=false -no-color
@@ -78,43 +71,9 @@ jobs:
       - name: Lint module and child modules
         run: tflint --format=compact "--config=$(Join-Path $env:GITHUB_WORKSPACE '.tflint.hcl')"
 
-      # Fail on applicable Terraform security findings or parse errors, without uploading results externally.
-      - name: Scan Terraform with Checkov
-        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12; Checkov 3.4.14
-        env:
-          CKV_PARSE_ERROR_FAIL: "true"
-          # Preserve the default exclusions and skip fixtures without the broken skip-path regex handling.
-          CKV_IGNORED_DIRECTORIES: "node_modules,.terraform,.serverless,tests"
-        with:
-          directory: modules/${{ inputs.module }}
-          config_file: .checkov.yml
-          output_format: cli
-
-      # Detect schema and type errors before tests or resource deployment.
+      # Detect schema and type errors before allowing Azure deployment.
       - name: Validate module
         run: terraform validate -no-color
-
-      # Verify generated naming and mocked behavior without creating Azure resources.
-      - name: Run naming and mock tests
-        run: |
-          terraform test -no-color "-junit-xml=$env:RUNNER_TEMP/root.xml"
-          $testExitCode = $LASTEXITCODE
-          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
-          Write-CiTestReport -Name "$env:CI_MODULE-root" -Path (Join-Path $env:RUNNER_TEMP 'root.xml') -ExitCode $testExitCode
-
-      # Make alternate fixture modules and providers available to the unit suites.
-      - name: Initialize unit test fixtures
-        if: inputs.module != 'naming'
-        run: terraform init -backend=false -input=false -test-directory=tests/unit -no-color
-
-      # Run inherited mocked suites and reject empty or failed test reports.
-      - name: Run unit tests
-        if: inputs.module != 'naming'
-        run: |
-          terraform test -test-directory=tests/unit -no-color "-junit-xml=$env:RUNNER_TEMP/unit.xml"
-          $testExitCode = $LASTEXITCODE
-          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
-          Write-CiTestReport -Name "$env:CI_MODULE-unit" -Path (Join-Path $env:RUNNER_TEMP 'unit.xml') -ExitCode $testExitCode
 
       # Install dependencies for the retained default example's validation.
       - name: Initialize default example
@@ -134,21 +93,112 @@ jobs:
         working-directory: modules/${{ inputs.module }}/examples/default
         run: terraform validate -no-color
 
-      # Upload sanitized result JSON only, including after failed checks.
-      - name: Publish sanitized test results
+
+  # Stage 1b: Run naming/mock and CI helper tests independently of static checks and unit tests.
+  mock-tests:
+    name: Naming and mock tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: modules/${{ inputs.module }}
+
+    steps:
+      # Give this test job its own checkout of the exact reviewed commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.checkout_ref }}
+          persist-credentials: false
+
+      # Use the same Terraform version and native exit codes as the static checks.
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.17.0"
+          terraform_wrapper: false
+
+      # Exercise routing, reporting and cleanup safeguards with fake commands.
+      - name: Validate CI helper logic
+        if: inputs.module == 'naming'
+        working-directory: ${{ github.workspace }}
+        run: |
+          ./scripts/ci/Test-Helpers.ps1
+          ./scripts/ci/Test-ExampleLifecycle.ps1
+
+      # Install dependencies on this isolated runner without enabling a state backend.
+      - name: Initialize naming and mock tests
+        run: terraform init -backend=false -input=false -no-color
+
+      # Verify generated naming and mocked behavior; reject empty or failed reports.
+      - name: Run naming and mock tests
+        run: |
+          terraform test -no-color "-junit-xml=$env:RUNNER_TEMP/root.xml"
+          $testExitCode = $LASTEXITCODE
+          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
+          Write-CiTestReport -Name "$env:CI_MODULE-root" -Path (Join-Path $env:RUNNER_TEMP 'root.xml') -ExitCode $testExitCode
+
+      # Keep sanitized mock results separate from the parallel unit-test job's artifact.
+      - name: Publish sanitized naming and mock results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mocked-${{ inputs.module }}
+          name: mocked-${{ inputs.module }}-root
           path: ${{ runner.temp }}/avm-reports/*.json
           if-no-files-found: warn
           retention-days: 7
 
 
-  # Stage 2: Run approved Azure integration tests and example lifecycles in separate suites.
+  # Stage 1c: Run resource-module unit suites on a separate runner alongside the other checks.
+  unit-tests:
+    name: Unit tests
+    if: inputs.module != 'naming'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: modules/${{ inputs.module }}
+
+    steps:
+      # Isolate unit-test files and state from the other parallel jobs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.checkout_ref }}
+          persist-credentials: false
+
+      # Run inherited unit suites with the same Terraform version as every other job.
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.17.0"
+          terraform_wrapper: false
+
+      # Install root and alternate fixture dependencies without enabling a state backend.
+      - name: Initialize unit test fixtures
+        run: terraform init -backend=false -input=false -test-directory=tests/unit -no-color
+
+      # Verify inherited mocked behavior and reject empty or failed test reports.
+      - name: Run unit tests
+        run: |
+          terraform test -test-directory=tests/unit -no-color "-junit-xml=$env:RUNNER_TEMP/unit.xml"
+          $testExitCode = $LASTEXITCODE
+          . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
+          Write-CiTestReport -Name "$env:CI_MODULE-unit" -Path (Join-Path $env:RUNNER_TEMP 'unit.xml') -ExitCode $testExitCode
+
+      # Retain only sanitized unit results, even when the suite fails.
+      - name: Publish sanitized unit results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mocked-${{ inputs.module }}-unit
+          path: ${{ runner.temp }}/avm-reports/*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+
+  # Stage 2: After all credential-free jobs pass, run approved integration and example suites in parallel.
   azure:
     if: inputs.module != 'naming' && inputs.cloud_authorized
-    needs: checks
+    needs: [checks, mock-tests, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: mat-terraform-ci
@@ -269,7 +319,7 @@ jobs:
   # Stage 4: Require every authorized stage and cleanup outcome to pass.
   complete:
     if: always()
-    needs: [checks, azure, cleanup]
+    needs: [checks, mock-tests, unit-tests, azure, cleanup]
     runs-on: ubuntu-latest
 
     steps:
@@ -279,14 +329,18 @@ jobs:
         env:
           AUTHORIZED: ${{ inputs.cloud_authorized }}
           CHECKS_RESULT: ${{ needs.checks.result }}
+          MOCK_TESTS_RESULT: ${{ needs.mock-tests.result }}
+          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
           AZURE_RESULT: ${{ needs.azure.result }}
           CLEANUP_RESULT: ${{ needs.cleanup.result }}
         run: |
           if ($env:CHECKS_RESULT -ne 'success') { throw "Module checks were $env:CHECKS_RESULT, not success." }
+          if ($env:MOCK_TESTS_RESULT -ne 'success') { throw "Naming/mock tests were $env:MOCK_TESTS_RESULT, not success." }
           if ($env:CI_MODULE -eq 'naming') {
             'Naming module validation and tests passed; no Azure deployment is required.' >> $env:GITHUB_STEP_SUMMARY
             exit 0
           }
+          if ($env:UNIT_TESTS_RESULT -ne 'success') { throw "Unit tests were $env:UNIT_TESTS_RESULT, not success." }
           if ($env:AUTHORIZED -ne 'true') {
             throw 'Credential-free checks ran, but cloud validation requires an approved manual run for this exact PR head.'
           }

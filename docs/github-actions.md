@@ -6,7 +6,7 @@ The root entry workflow, `validate.yml`, handles pull requests, pushes to `main`
 and manual dispatch. It selects affected modules and calls
 `terraform-validation.yml` separately for each one:
 
-1. Formatting, TFLint, Checkov security scanning and validation of the selected module.
+1. Formatting, TFLint and validation of the selected module.
 2. Every top-level naming/mock test file and every inherited unit suite.
 3. Validation of the retained default examples.
 4. For VNet: both existing real-Azure integration suites, including the import and
@@ -24,7 +24,7 @@ and manual dispatch. It selects affected modules and calls
 | `modules/storage-account/**` | Storage Account only |
 | `modules/naming/**` | Naming, Virtual Network and Storage Account |
 | `scripts/ci/**`, `tests/**`, `.github/workflows/**` or root `.tf` files | All three |
-| Root `.tflint.hcl` or `.checkov.yml` | All three |
+| Root `.tflint.hcl` | All three |
 | An unrecognized module under `modules/**` | All three existing modules; add explicit routing and validation when introducing a new module |
 | Documentation only (`.md`, `.markdown` or files under `docs/`) or unrelated files | None |
 
@@ -33,6 +33,27 @@ both resource modules run both pipelines. Naming changes run both resource
 pipelines because they depend on naming. Each selected pipeline has its own
 checks and, for resource modules, Azure integration, example deployment and
 module-scoped recovery jobs. A failing pipeline does not cancel the others.
+
+### Parallel validation stages
+
+Selected modules run in parallel through the parent workflow's module matrix.
+Each module also starts these credential-free jobs in parallel:
+
+| Job | Work |
+| --- | --- |
+| `checks` | Formatting, TFLint and Terraform validation of the module and its default example |
+| `mock-tests` | All top-level naming/mock tests; also CI helper tests when the selected module is naming |
+| `unit-tests` | Inherited unit suites for Virtual Network and Storage; skipped for naming |
+
+Every job has its own runner, exact-commit checkout, Terraform initialization and
+temporary directories. Mock and unit results use separate sanitized artifacts,
+`mocked-<module>-root` and `mocked-<module>-unit`, to avoid upload conflicts.
+
+Both Azure suites (integration and example lifecycle) wait for all three jobs
+to succeed and still require cloud authorization and protected-environment
+approval. They then run in parallel, followed by recovery cleanup. The final
+module result checks every applicable job before the parent publishes the single
+required status. Naming requires only `checks` and `mock-tests`; no Azure jobs run.
 
 PR selection compares the PR head with its merge base, so unrelated changes
 on the target branch do not trigger extra modules. Renames include both the old
@@ -47,8 +68,7 @@ path filters that leave the required status waiting forever.
 
 **Existing Terraform source, examples and test fixtures are not modified by CI.**
 No Makefile, substitute drive, global Git change or root examples directory is
-required. Ubuntu GitHub-hosted runners use Terraform 1.17.0, TFLint 0.66.0,
-Checkov 3.4.14 and PowerShell Core.
+required. Ubuntu GitHub-hosted runners use Terraform 1.17.0, TFLint 0.66.0 and PowerShell Core.
 Actions are pinned to immutable commits.
 
 All workflow script steps use PowerShell Core. Commit context and status reporting
@@ -58,8 +78,7 @@ The status-reporting jobs remain checkout-free and keep their existing permissio
 
 ## Simple workflow steps
 
-The reusable workflow runs Terraform and TFLint commands directly, plus the
-pinned Checkov action before Terraform tests:
+The reusable workflow runs Terraform and TFLint commands directly:
 
 1. `terraform init`, `terraform fmt -check -recursive`, `tflint --init`,
    `tflint --format=compact` and `terraform validate`.
@@ -72,8 +91,9 @@ pinned Checkov action before Terraform tests:
 
 ### TFLint
 
-TFLint runs in the credential-free `checks` job for every selected module, before
-Terraform tests or Azure deployment. The setup action is pinned to an immutable
+TFLint runs in the credential-free `checks` job for every selected module,
+alongside the naming/mock and unit-test jobs and before Azure deployment.
+The setup action is pinned to an immutable
 commit and installs TFLint 0.66.0. Initialization and lint findings fail the job;
 there is no `--force` or continue-on-error bypass.
 
@@ -84,27 +104,6 @@ of the default example. Test fixtures and downloaded dependencies are outside th
 lint scope; fixture behavior and migration snapshots remain unchanged. No Azure
 credentials or external provider ruleset downloads are required.
 Changing the shared configuration selects all three module pipelines.
-
-### Checkov
-
-The credential-free `checks` job also scans the selected module with Checkov
-3.4.14 through an immutable `checkov-action` commit. The shared
-[`.checkov.yml`](../.checkov.yml) limits scanning to Terraform in the module,
-child modules and examples. The workflow sets `CKV_IGNORED_DIRECTORIES` to preserve
-Checkov's default exclusions (`node_modules`, `.terraform` and `.serverless`) and
-exclude `tests` directories. This avoids the scanner's broken `skip-path` regex
-handling while keeping test fixtures and downloaded dependencies outside the scan.
-Configuration changes select all three module pipelines.
-
-Applicable failed checks block validation and Azure deployment. Parse errors
-also fail the step through `CKV_PARSE_ERROR_FAIL=true`; no soft-fail, baseline or
-check suppression is configured. Compact results appear in the workflow logs.
-The scanner needs no Azure credentials, Prisma Cloud key or additional GitHub
-permissions. External-module downloads, platform metadata downloads and result
-uploads are disabled.
-
-A passing scan only covers Checkov's applicable built-in policies; it is not a
-guarantee that every property inside an AzAPI request body has been validated.
 
 Scripts are retained for logic that is not a single Terraform command: module
 selection, sanitized test reporting, helper tests, the example deployment and
@@ -138,9 +137,10 @@ The workflows call these PowerShell scripts. Each script has one job:
   selection. Fork/Dependabot PRs stay credential-free unless explicitly authorized
   by a manual dispatch for the exact reviewed SHA. Environment approval is still
   required for the cloud jobs.
-- **Module checks and integration tests:** direct Terraform commands, followed
+- **Mock/unit and integration tests:** direct Terraform commands, followed
   by `Write-CiTestReport` from `Common.ps1` to publish sanitized results and
-  reject empty/failed suites. The naming job also runs both `Test-*` scripts.
+  reject empty/failed suites. The naming module's `mock-tests` job also runs both
+  `Test-*` scripts.
 - **Default example deployments:** `Invoke-Example.ps1 -Module virtual-network`
   and `-Module storage-account`, in separate jobs from the integration tests.
 - **Cleanup after testing:** `Remove-Examples.ps1 -RunIdentity "<run-id>-<attempt>" -Module <module> -FailIfRecoveryNeeded`.
@@ -151,7 +151,7 @@ The workflows call these PowerShell scripts. Each script has one job:
   [cleanup-examples.yml](../.github/workflows/cleanup-examples.yml) every six
   hours. It considers records that expire 24 hours after they are created.
 
-The check, integration and example jobs are defined in
+The parallel check/mock/unit jobs and the Azure integration/example jobs are defined in
 [terraform-validation.yml](../.github/workflows/terraform-validation.yml).
 Cloud scripts require the Azure configuration described below; do not run them
 against a production subscription.

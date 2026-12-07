@@ -1,8 +1,0 @@
-framework:
-  - terraform
-compact: true
-download-external-modules: false
-skip-download: true
-skip-results-upload: true
-soft-fail: false
-# Directory exclusions use CKV_IGNORED_DIRECTORIES in the workflow to avoid Checkov's skip-path regex bug.

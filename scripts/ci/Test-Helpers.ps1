@@ -62,7 +62,6 @@ try {
         @{ paths = @('scripts/ci/Common.ps1'); expected = @('naming', 'virtual-network', 'storage-account') }
         @{ paths = @('.github/workflows/validate.yml'); expected = @('naming', 'virtual-network', 'storage-account') }
         @{ paths = @('.tflint.hcl'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('.checkov.yml'); expected = @('naming', 'virtual-network', 'storage-account') }
         @{ paths = @('tests/shared.ps1', 'main.tf'); expected = @('naming', 'virtual-network', 'storage-account') }
         @{ paths = @('modules/new-module/main.tf'); expected = @('naming', 'virtual-network', 'storage-account') }
         @{ paths = @('docs/github-actions.md', 'modules/virtual-network/README.md', 'modules/storage-account/docs/usage.txt'); expected = @() }
@@ -75,7 +74,7 @@ try {
             throw "Incorrect module selection for [$($case.paths -join ', ')]: [$($actual -join ', ')]."
         }
     }
-    Write-Host 'Module change-selection tests passed (14 cases).'
+    Write-Host 'Module change-selection tests passed (13 cases).'
     $env:GITHUB_REPOSITORY = 'example/terraform-library'
     $env:GITHUB_API_URL = 'https://github.invalid'
     $env:GH_TOKEN = 'mock-github-token'

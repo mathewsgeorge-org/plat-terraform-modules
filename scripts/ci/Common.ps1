@@ -36,7 +36,7 @@ function Get-CiChangedModules {
     $selected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($path in $Paths) {
         if ($path -match '\.(md|markdown)$' -or $path -match '(^|/)docs/') { continue }
-        if ($path -in @('.tflint.hcl', '.checkov.yml') -or $path -match '^(modules/naming/|scripts/ci/|tests/|\.github/workflows/)' -or $path -match '^[^/]+\.tf$') {
+        if ($path -eq '.tflint.hcl' -or $path -match '^(modules/naming/|scripts/ci/|tests/|\.github/workflows/)' -or $path -match '^[^/]+\.tf$') {
             return $all
         }
         if ($path -match '^modules/(virtual-network|storage-account)/') {
