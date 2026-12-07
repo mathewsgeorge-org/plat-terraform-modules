@@ -90,7 +90,10 @@ Changing the shared configuration selects all three module pipelines.
 The credential-free `checks` job also scans the selected module with Checkov
 3.4.14 through an immutable `checkov-action` commit. The shared
 [`.checkov.yml`](../.checkov.yml) limits scanning to Terraform in the module,
-child modules and examples, excluding test fixtures and downloaded dependencies.
+child modules and examples. The workflow sets `CKV_IGNORED_DIRECTORIES` to preserve
+Checkov's default exclusions (`node_modules`, `.terraform` and `.serverless`) and
+exclude `tests` directories. This avoids the scanner's broken `skip-path` regex
+handling while keeping test fixtures and downloaded dependencies outside the scan.
 Configuration changes select all three module pipelines.
 
 Applicable failed checks block validation and Azure deployment. Parse errors

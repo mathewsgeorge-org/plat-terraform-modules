@@ -83,6 +83,8 @@ jobs:
         uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12; Checkov 3.4.14
         env:
           CKV_PARSE_ERROR_FAIL: "true"
+          # Preserve the default exclusions and skip fixtures without the broken skip-path regex handling.
+          CKV_IGNORED_DIRECTORIES: "node_modules,.terraform,.serverless,tests"
         with:
           directory: modules/${{ inputs.module }}
           config_file: .checkov.yml
