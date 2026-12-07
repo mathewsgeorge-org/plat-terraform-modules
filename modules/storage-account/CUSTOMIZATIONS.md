@@ -19,6 +19,9 @@ unmodified AVM release.
 - Generated names can rename existing resources. Preserve deployed names with
   overrides before adopting this fork. Existing labels, state moves and outputs
   remain intact; `names` is an additional output.
+- The default example uses `location`, defaulting to `uksouth` for testing.
+  Random naming retains deployment isolation; the shared naming region policy
+  still applies when overriding the location.
 - Local-user home directories and permission resource names, lifecycle prefix
   filters, and external resource strings are never silently translated from map
   keys. Use matching explicit overrides for same-module references, or calculate

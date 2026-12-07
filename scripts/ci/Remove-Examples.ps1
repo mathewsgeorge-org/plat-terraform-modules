@@ -1,3 +1,6 @@
+# Recover only exact example resource groups recorded in validated private ledgers.
+# Expired-ledger mode verifies run completion; native integration-test resources are excluded.
+
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d+-\d+$')][string] $RunIdentity,

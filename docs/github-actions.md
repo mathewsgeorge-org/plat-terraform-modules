@@ -118,10 +118,11 @@ does not guess their names, scan name prefixes, compare subscription baselines,
 or delete those groups with the example janitor. An operator must inspect the
 failed run and Azure activity/state before removing integration leftovers.
 
-Fixtures/examples retain random deployment isolation. Both VNet integration
-fixtures filter recommended, non-EUAP regions to the shared naming policy's eight
-approved regions before randomly selecting one, matching the examples' selection
-pattern. The import/adopt/detach and parent-update scenarios remain unchanged.
+Default VNet and Storage examples deploy in `uksouth` unless their `location`
+input is overridden. They retain random naming for deployment isolation.
+Both VNet integration fixtures continue to filter recommended, non-EUAP regions
+to the shared naming policy's eight approved regions before randomly selecting
+one. The import/adopt/detach and parent-update scenarios remain unchanged.
 Region availability, policy and quota failures remain failures; CI does not
 rewrite fixtures at runtime or retry away those errors.
 

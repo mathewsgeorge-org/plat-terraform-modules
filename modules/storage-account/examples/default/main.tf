@@ -15,16 +15,7 @@ terraform {
 
 provider "azapi" {}
 
-locals {
-  test_regions = ["eastus", "eastus2", "westus2", "westus3"]
-}
-
 data "azapi_client_config" "current" {}
-
-resource "random_integer" "region_index" {
-  max = length(local.test_regions) - 1
-  min = 0
-}
 
 resource "random_string" "this" {
   length  = 6
@@ -38,7 +29,7 @@ module "naming" {
 }
 
 resource "azapi_resource" "resource_group" {
-  location               = local.test_regions[random_integer.region_index.result]
+  location               = var.location
   name                   = module.naming.resource_group.name_unique
   parent_id              = "/subscriptions/${data.azapi_client_config.current.subscription_id}"
   type                   = "Microsoft.Resources/resourceGroups@2025-04-01"

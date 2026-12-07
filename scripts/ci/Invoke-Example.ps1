@@ -1,3 +1,6 @@
+# Deploy the unchanged example from a temporary wrapper, verify names and idempotency, then destroy it.
+# Persist private state and exact-group ledgers so failed example cleanup can be recovered safely.
+
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidateSet('virtual-network', 'storage-account')][string] $Module)
 

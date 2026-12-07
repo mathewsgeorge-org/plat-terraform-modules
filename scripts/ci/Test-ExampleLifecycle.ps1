@@ -1,3 +1,5 @@
+# Use fake Terraform and Azure commands to check example deployment, idempotency and cleanup failures.
+
 [CmdletBinding()]
 param()
 

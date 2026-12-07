@@ -26,16 +26,16 @@ AVM release.
   with `naming_context`; see the submodule headers for the exact contract.
 - Every copied example uses the new API. Example-only supporting resource types
   outside the naming catalogue retain illustrative labels. Examples retain
-  random deployment isolation through `naming_namespace`. Region selection is
-  constrained to approved regions, including the intersection with IPAM support.
+  random deployment isolation through `naming_namespace`. The default example
+  uses `location`, defaulting to `uksouth` for testing.
   The upstream examples' existing AzureRM dependencies are retained: this
   naming-only customization does not migrate their providers.
 - Existing import/adoption fixtures intentionally preserve explicit resource
   names. Existing mocked tests retain explicit compatibility names and now
   supply naming identity; `tests/naming.tftest.hcl` covers generated integration.
 - Both real-Azure integration fixtures randomly select recommended, non-EUAP
-  regions filtered to the shared naming policy's eight approved regions, matching
-  the examples. Their import/adopt/detach and parent-update lifecycles are
+  regions filtered to the shared naming policy's eight approved regions.
+  Their import/adopt/detach and parent-update lifecycles are
   unchanged. Mocked unit tests cover the region filtering without deploying Azure
   resources.
 

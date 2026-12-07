@@ -1,3 +1,6 @@
+# Shared helpers for module routing, strict command execution, sanitized reports and safe example ledgers.
+# Dot-source this file; it does not deploy resources by itself.
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 

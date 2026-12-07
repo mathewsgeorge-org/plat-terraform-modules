@@ -1,3 +1,5 @@
+# Exercise module routing, sanitized reports and cleanup ownership safeguards without Azure deployments.
+
 [CmdletBinding()]
 param()
 

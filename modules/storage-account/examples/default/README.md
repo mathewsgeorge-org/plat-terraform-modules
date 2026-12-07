@@ -4,6 +4,9 @@
 
 This deploys the module in its simplest form.
 
+Resources default to `uksouth` for testing; override `location` to use another
+approved naming region. Random naming retains deployment isolation.
+
 ```hcl
 terraform {
   required_version = ">= 1.10.0"
@@ -22,16 +25,7 @@ terraform {
 
 provider "azapi" {}
 
-locals {
-  test_regions = ["eastus", "eastus2", "westus2", "westus3"]
-}
-
 data "azapi_client_config" "current" {}
-
-resource "random_integer" "region_index" {
-  max = length(local.test_regions) - 1
-  min = 0
-}
 
 resource "random_string" "this" {
   length  = 6
@@ -45,7 +39,7 @@ module "naming" {
 }
 
 resource "azapi_resource" "resource_group" {
-  location               = local.test_regions[random_integer.region_index.result]
+  location               = var.location
   name                   = module.naming.resource_group.name_unique
   parent_id              = "/subscriptions/${data.azapi_client_config.current.subscription_id}"
   type                   = "Microsoft.Resources/resourceGroups@2025-04-01"
@@ -84,7 +78,6 @@ The following requirements are needed by this module:
 The following resources are used by this module:
 
 - [azapi_resource.resource_group](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
-- [random_integer.region_index](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/integer) (resource)
 - [random_string.this](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/string) (resource)
 - [azapi_client_config.current](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/client_config) (data source)
 
@@ -106,6 +99,14 @@ If it is set to false, then no telemetry will be collected.
 Type: `bool`
 
 Default: `true`
+
+### <a name="input_location"></a> [location](#input\_location)
+
+Description: Canonical Azure region for the example's resources; defaults to uksouth for testing.
+
+Type: `string`
+
+Default: `"uksouth"`
 
 ## Outputs
 

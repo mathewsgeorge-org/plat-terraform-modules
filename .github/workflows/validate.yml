@@ -1,3 +1,4 @@
+# Route changed modules through validation and publish one required commit status.
 name: Terraform PR validation
 
 on:
@@ -24,6 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Stage 1: Resolve the exact commit, cloud authorization and affected modules.
   resolve:
     runs-on: ubuntu-latest
     permissions:
@@ -36,10 +38,13 @@ jobs:
       cloud_authorized: ${{ steps.context.outputs.cloud_authorized }}
       publish: ${{ steps.context.outputs.publish }}
     steps:
+      # Fetch full history so module selection can compare the reviewed commits.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # Authorize cloud execution only for trusted runs or an explicitly reviewed PR head.
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         id: context
         env:
@@ -80,6 +85,8 @@ jobs:
             core.setOutput('publish', String(publish));
             core.setOutput('base_ref', base && !/^0+$/.test(base) ? base : '');
             core.setOutput('pull_request', String(pullRequest));
+
+      # Route source and CI changes to module pipelines; ignore documentation-only edits.
       - name: Select affected modules
         id: changes
         shell: pwsh
@@ -113,12 +120,14 @@ jobs:
           $selection = if ($modules.Count -gt 0) { $modules -join ', ' } else { 'none (no Terraform/CI changes)' }
           Write-CiSummary "Selected module pipelines: $selection."
 
+  # Stage 2: Mark the reviewed commit pending before launching module pipelines.
   pending:
     needs: resolve
     runs-on: ubuntu-latest
     permissions:
       statuses: write
     steps:
+      # Only authorized runs may update the target commit's required validation status.
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CAN_PUBLISH: ${{ needs.resolve.outputs.publish }}
@@ -135,6 +144,7 @@ jobs:
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             });
 
+  # Stage 3: Validate selected modules independently so one failure does not cancel others.
   validation:
     name: ${{ matrix.module }}
     if: needs.resolve.outputs.relevant == 'true'
@@ -152,6 +162,7 @@ jobs:
       checkout_ref: ${{ needs.resolve.outputs.checkout_ref }}
       cloud_authorized: ${{ needs.resolve.outputs.cloud_authorized == 'true' }}
 
+  # Stage 4: Aggregate every module outcome into the single required commit status.
   result:
     name: Validation summary
     if: always()
@@ -160,6 +171,7 @@ jobs:
     permissions:
       statuses: write
     steps:
+      # Reject incomplete validation and summarize documentation-only runs as not applicable.
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CAN_PUBLISH: ${{ needs.resolve.outputs.publish }}

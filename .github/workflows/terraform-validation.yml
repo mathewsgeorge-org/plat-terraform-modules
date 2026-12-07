@@ -1,3 +1,4 @@
+# Validate one selected module before and after approved real-Azure testing.
 name: Reusable Terraform validation
 
 on:
@@ -24,6 +25,7 @@ env:
   CI_MODULE: ${{ inputs.module }}
 
 jobs:
+  # Stage 1: Run credential-free checks before any Azure deployment.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -31,36 +33,54 @@ jobs:
       run:
         shell: pwsh
         working-directory: modules/${{ inputs.module }}
+
     steps:
+      # Check out the reviewed commit without retaining Git credentials.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
           persist-credentials: false
+
+      # Use the required Terraform version with native command exit codes.
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
           terraform_version: "1.17.0"
           terraform_wrapper: false
+
+      # Exercise routing, reporting and cleanup safeguards with fake commands.
       - name: Validate CI helper logic
         if: inputs.module == 'naming'
         working-directory: ${{ github.workspace }}
         run: |
           ./scripts/ci/Test-Helpers.ps1
           ./scripts/ci/Test-ExampleLifecycle.ps1
+
+      # Install module dependencies without enabling a state backend.
       - name: Initialize module
         run: terraform init -backend=false -input=false -no-color
+
+      # Reject formatting drift across the module and its fixtures.
       - name: Check formatting
         run: terraform fmt -check -recursive
+
+      # Detect schema and type errors before tests or resource deployment.
       - name: Validate module
         run: terraform validate -no-color
+
+      # Verify generated naming and mocked behavior without creating Azure resources.
       - name: Run naming and mock tests
         run: |
           terraform test -no-color "-junit-xml=$env:RUNNER_TEMP/root.xml"
           $testExitCode = $LASTEXITCODE
           . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
           Write-CiTestReport -Name "$env:CI_MODULE-root" -Path (Join-Path $env:RUNNER_TEMP 'root.xml') -ExitCode $testExitCode
+
+      # Make alternate fixture modules and providers available to the unit suites.
       - name: Initialize unit test fixtures
         if: inputs.module != 'naming'
         run: terraform init -backend=false -input=false -test-directory=tests/unit -no-color
+
+      # Run inherited mocked suites and reject empty or failed test reports.
       - name: Run unit tests
         if: inputs.module != 'naming'
         run: |
@@ -68,14 +88,20 @@ jobs:
           $testExitCode = $LASTEXITCODE
           . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
           Write-CiTestReport -Name "$env:CI_MODULE-unit" -Path (Join-Path $env:RUNNER_TEMP 'unit.xml') -ExitCode $testExitCode
+
+      # Install dependencies for the retained default example's validation.
       - name: Initialize default example
         if: inputs.module != 'naming'
         working-directory: modules/${{ inputs.module }}/examples/default
         run: terraform init -backend=false -input=false -no-color
+
+      # Check example wiring before its separate cloud deployment.
       - name: Validate default example
         if: inputs.module != 'naming'
         working-directory: modules/${{ inputs.module }}/examples/default
         run: terraform validate -no-color
+
+      # Upload sanitized result JSON only, including after failed checks.
       - name: Publish sanitized test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -85,6 +111,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+
+  # Stage 2: Run approved Azure integration tests and example lifecycles in separate suites.
   azure:
     if: inputs.module != 'naming' && inputs.cloud_authorized
     needs: checks
@@ -106,29 +134,41 @@ jobs:
       CI_STATE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
       CI_STATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
       CI_CHECKOUT_REF: ${{ inputs.checkout_ref }}
+
     steps:
+      # Use the exact commit selected by the parent workflow for cloud execution.
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.checkout_ref }}
           persist-credentials: false
+
+      # Refuse deployment if the checkout differs from the reviewed SHA.
       - name: Verify immutable checkout
         shell: pwsh
         run: |
           if ((git rev-parse HEAD) -ne $env:CI_CHECKOUT_REF) { throw 'Checkout does not match the reviewed commit.' }
+
+      # Use the same Terraform version as the credential-free checks.
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.17.0"
           terraform_wrapper: false
+
+      # Authenticate with a short-lived GitHub OIDC token instead of a stored client secret.
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Install the provider and module dependencies of the real-Azure fixtures.
       - name: Initialize integration test fixtures
         if: matrix.suite == 'integration'
         working-directory: modules/${{ inputs.module }}
         shell: pwsh
         run: terraform init -backend=false -input=false -test-directory=tests/integration -no-color
+
+      # Verify live Azure behavior; Terraform performs native resource teardown.
       - name: Run Azure integration tests
         if: matrix.suite == 'integration'
         working-directory: modules/${{ inputs.module }}
@@ -138,10 +178,14 @@ jobs:
           $testExitCode = $LASTEXITCODE
           . (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/Common.ps1')
           Write-CiTestReport -Name "$env:CI_MODULE-integration" -Path (Join-Path $env:RUNNER_TEMP 'integration.xml') -ExitCode $testExitCode
+
+      # Verify live names and a no-change second plan, then destroy the example.
       - name: Apply, verify, idempotency-check and destroy the unchanged default example
         if: matrix.suite == 'example'
         shell: pwsh
         run: ./scripts/ci/Invoke-Example.ps1 -Module $env:CI_MODULE
+
+      # Retain sanitized integration results even when the suite fails.
       - name: Publish sanitized integration test results
         if: always() && matrix.suite == 'integration'
         uses: actions/upload-artifact@v4 # v4
@@ -151,6 +195,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+
+  # Stage 3: Recover only this module's exact recorded groups after its cloud jobs.
   cleanup:
     if: always() && inputs.module != 'naming' && inputs.cloud_authorized && needs.checks.result == 'success' && needs.azure.result != 'skipped'
     needs: [checks, azure]
@@ -166,25 +212,35 @@ jobs:
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       CI_STATE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
       CI_STATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+
     steps:
+      # Load the same reviewed cleanup implementation used by this run.
       - uses: actions/checkout@v4 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
           persist-credentials: false
+
+      # Use the protected environment's identity to recover recorded test groups.
       - uses: azure/login@v2 # v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Delete only groups owned by this module and run; fallback recovery still fails CI.
       - name: Recover only exact recorded example resource groups
         shell: pwsh
         run: ./scripts/ci/Remove-Examples.ps1 -RunIdentity "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" -Module $env:CI_MODULE -FailIfRecoveryNeeded
 
+
+  # Stage 4: Require every authorized stage and cleanup outcome to pass.
   complete:
     if: always()
     needs: [checks, azure, cleanup]
     runs-on: ubuntu-latest
+
     steps:
+      # Reject skipped, failed or cancelled required jobs instead of reporting a partial pass.
       - name: Enforce all required outcomes
         shell: pwsh
         env:

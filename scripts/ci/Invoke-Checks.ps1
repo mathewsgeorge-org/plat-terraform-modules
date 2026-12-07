@@ -1,3 +1,6 @@
+# Optional local runner for credential-free module, naming/mock, unit and default-example checks.
+# The workflow runs these Terraform checks directly.
+
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidateSet('naming', 'virtual-network', 'storage-account')][string] $Module)
 

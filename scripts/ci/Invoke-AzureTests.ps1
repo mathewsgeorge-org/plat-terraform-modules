@@ -1,3 +1,6 @@
+# Run the selected module's real-Azure integration suites with native Terraform teardown.
+# Runner loss or teardown failure can require manual cleanup.
+
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidateSet('virtual-network', 'storage-account')][string] $Module)
 

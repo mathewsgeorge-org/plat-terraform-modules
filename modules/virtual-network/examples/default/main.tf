@@ -30,7 +30,7 @@ provider "azurerm" {
 
 # This is required for resource modules
 resource "azurerm_resource_group" "this" {
-  location = local.selected_region
+  location = var.location
   name     = local.supporting_names.resource_group
 }
 

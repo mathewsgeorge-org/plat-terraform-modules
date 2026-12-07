@@ -10,8 +10,8 @@ This example uses the local shared naming API (`application_id = "example"`,
 `environment = "dev"`), or the equivalent `naming_context` for standalone
 submodules. Resource and delegation names are generated; service delegation
 enums and references to existing resources are passed through unchanged.
-An example-only random namespace isolates deployments. Region selection retains
-the upstream filters and is additionally limited to approved naming regions.
+An example-only random namespace isolates deployments. Resources default to
+`uksouth` for testing; override `location` to use another approved naming region.
 Supporting types outside the shared naming catalogue use example-only labels.
 
 ```hcl
@@ -47,7 +47,7 @@ provider "azurerm" {
 
 # This is required for resource modules
 resource "azurerm_resource_group" "this" {
-  location = local.selected_region
+  location = var.location
   name     = local.supporting_names.resource_group
 }
 
@@ -96,7 +96,6 @@ The following requirements are needed by this module:
 The following resources are used by this module:
 
 - [azurerm_resource_group.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/resource_group) (resource)
-- [random_integer.region_index](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/integer) (resource)
 - [random_string.naming_suffix](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/string) (resource)
 
 <!-- markdownlint-disable MD013 -->
@@ -120,11 +119,11 @@ Default: `true`
 
 ### <a name="input_location"></a> [location](#input\_location)
 
-Description: The Azure region for this module's resources or telemetry deployment.
+Description: Canonical Azure region for the example's resources; defaults to uksouth for testing.
 
 Type: `string`
 
-Default: `"eastus"`
+Default: `"uksouth"`
 
 ## Outputs
 
@@ -133,12 +132,6 @@ No outputs.
 ## Modules
 
 The following Modules are called:
-
-### <a name="module_regions"></a> [regions](#module\_regions)
-
-Source: Azure/avm-utl-regions/azurerm
-
-Version: 0.13.0
 
 ### <a name="module_vnet"></a> [vnet](#module\_vnet)
 
