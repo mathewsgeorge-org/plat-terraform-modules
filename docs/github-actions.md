@@ -6,7 +6,7 @@ The root entry workflow, `validate.yml`, handles pull requests, pushes to `main`
 and manual dispatch. It selects affected modules and calls
 `terraform-validation.yml` separately for each one:
 
-1. Formatting, TFLint and validation of the selected module.
+1. Formatting, TFLint, Checkov security scanning and validation of the selected module.
 2. Every top-level naming/mock test file and every inherited unit suite.
 3. Validation of the retained default examples.
 4. For VNet: both existing real-Azure integration suites, including the import and
@@ -24,7 +24,7 @@ and manual dispatch. It selects affected modules and calls
 | `modules/storage-account/**` | Storage Account only |
 | `modules/naming/**` | Naming, Virtual Network and Storage Account |
 | `scripts/ci/**`, `tests/**`, `.github/workflows/**` or root `.tf` files | All three |
-| Root `.tflint.hcl` | All three |
+| Root `.tflint.hcl` or `.checkov.yml` | All three |
 | An unrecognized module under `modules/**` | All three existing modules; add explicit routing and validation when introducing a new module |
 | Documentation only (`.md`, `.markdown` or files under `docs/`) or unrelated files | None |
 
@@ -47,7 +47,8 @@ path filters that leave the required status waiting forever.
 
 **Existing Terraform source, examples and test fixtures are not modified by CI.**
 No Makefile, substitute drive, global Git change or root examples directory is
-required. Ubuntu GitHub-hosted runners use Terraform 1.17.0, TFLint 0.66.0 and PowerShell Core.
+required. Ubuntu GitHub-hosted runners use Terraform 1.17.0, TFLint 0.66.0,
+Checkov 3.4.14 and PowerShell Core.
 Actions are pinned to immutable commits.
 
 All workflow script steps use PowerShell Core. Commit context and status reporting
@@ -57,7 +58,8 @@ The status-reporting jobs remain checkout-free and keep their existing permissio
 
 ## Simple workflow steps
 
-The reusable workflow runs Terraform and TFLint commands directly:
+The reusable workflow runs Terraform and TFLint commands directly, plus the
+pinned Checkov action before Terraform tests:
 
 1. `terraform init`, `terraform fmt -check -recursive`, `tflint --init`,
    `tflint --format=compact` and `terraform validate`.
@@ -82,6 +84,24 @@ of the default example. Test fixtures and downloaded dependencies are outside th
 lint scope; fixture behavior and migration snapshots remain unchanged. No Azure
 credentials or external provider ruleset downloads are required.
 Changing the shared configuration selects all three module pipelines.
+
+### Checkov
+
+The credential-free `checks` job also scans the selected module with Checkov
+3.4.14 through an immutable `checkov-action` commit. The shared
+[`.checkov.yml`](../.checkov.yml) limits scanning to Terraform in the module,
+child modules and examples, excluding test fixtures and downloaded dependencies.
+Configuration changes select all three module pipelines.
+
+Applicable failed checks block validation and Azure deployment. Parse errors
+also fail the step through `CKV_PARSE_ERROR_FAIL=true`; no soft-fail, baseline or
+check suppression is configured. Compact results appear in the workflow logs.
+The scanner needs no Azure credentials, Prisma Cloud key or additional GitHub
+permissions. External-module downloads, platform metadata downloads and result
+uploads are disabled.
+
+A passing scan only covers Checkov's applicable built-in policies; it is not a
+guarantee that every property inside an AzAPI request body has been validated.
 
 Scripts are retained for logic that is not a single Terraform command: module
 selection, sanitized test reporting, helper tests, the example deployment and

@@ -1,0 +1,9 @@
+framework:
+  - terraform
+compact: true
+download-external-modules: false
+skip-download: true
+skip-results-upload: true
+soft-fail: false
+skip-path:
+  - '(^|[\\/])(tests|\.terraform)([\\/]|$)'
