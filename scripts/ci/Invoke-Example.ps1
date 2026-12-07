@@ -18,6 +18,8 @@ Invoke-CiCommand terraform @(
 )
 Invoke-CiCommand terraform @("-chdir=$directory", 'validate', '-no-color')
 
+# Read a saved plan as JSON from the temporary example directory and return it as hashtable data.
+# Reject failed Terraform show commands before deployment safety checks inspect the plan.
 function Read-ExamplePlan {
     param([string] $Path)
     $json = & terraform "-chdir=$directory" show -json $Path

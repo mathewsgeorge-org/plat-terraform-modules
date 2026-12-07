@@ -9,6 +9,7 @@ $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 $temporary = Join-Path ([System.IO.Path]::GetTempPath()) "avm-ci-helpers-$([guid]::NewGuid().ToString('N'))"
 
+# Run an operation expected to throw; fail the named safety test if it completes without an error.
 function Assert-Rejected {
     param([scriptblock] $Operation, [string] $Name)
     $rejected = $false

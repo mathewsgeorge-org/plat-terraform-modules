@@ -35,6 +35,8 @@ $randomChange = @{
     change = @{ actions = @('create'); after = @{ result = 'mock' } }
 }
 
+# Replace the real Terraform CLI with predictable plan/state JSON during lifecycle tests.
+# Update fake flags and exit codes to simulate drift, apply/destroy failures and unsafe helper plans.
 function terraform {
     $arguments = @($args)
     $global:LASTEXITCODE = 0
@@ -74,6 +76,8 @@ function terraform {
     }
 }
 
+# Replace Azure CLI calls with fake blob ledgers and resource existence/deletion responses.
+# Reject unsafe listing arguments or unrecorded group deletion; no real Azure calls are made.
 function az {
     $arguments = @($args)
     $global:LASTEXITCODE = 0
@@ -114,6 +118,7 @@ function az {
     }
 }
 
+# Skip cleanup polling delays so mocked recovery scenarios complete without waiting.
 function Start-Sleep { }
 
 try {

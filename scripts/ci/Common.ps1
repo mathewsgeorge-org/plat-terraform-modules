@@ -4,6 +4,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Run a command with the supplied arguments; reject exit codes outside the allowed list (default: zero).
 function Invoke-CiCommand {
     param(
         [Parameter(Mandatory)][string] $File,
@@ -16,15 +17,19 @@ function Invoke-CiCommand {
     }
 }
 
+# Resolve the repository root two levels above this script, regardless of the current directory.
 function Get-CiRepositoryRoot {
     (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 }
 
+# Build the directory path for the selected supported Terraform module under the repository root.
 function Get-CiModuleDirectory {
     param([ValidateSet('naming', 'virtual-network', 'storage-account')][string] $Module)
     Join-Path (Get-CiRepositoryRoot) "modules\$Module"
 }
 
+# Choose module pipelines from changed Git paths, skipping Markdown files and documentation directories.
+# Shared naming/CI changes or unfamiliar modules select all three; unrelated paths select none.
 function Get-CiChangedModules {
     param([string[]] $Paths = @())
     $all = @('naming', 'virtual-network', 'storage-account')
@@ -43,6 +48,7 @@ function Get-CiChangedModules {
     $all | Where-Object { $selected.Contains($_) }
 }
 
+# Require RUNNER_TEMP, then create and return its avm-ci subdirectory for temporary CI files.
 function Get-CiTemporaryRoot {
     if (-not $env:RUNNER_TEMP) { throw 'RUNNER_TEMP must point to a private temporary directory.' }
     $directory = Join-Path $env:RUNNER_TEMP 'avm-ci'
@@ -50,6 +56,8 @@ function Get-CiTemporaryRoot {
     $directory
 }
 
+# Write a Terraform wrapper with an AzureRM backend that calls the unchanged example with telemetry off.
+# Reject destinations inside the checkout or on a different filesystem volume from the example.
 function New-CiExampleWrapper {
     param(
         [ValidateSet('virtual-network', 'storage-account')][string] $Module,
@@ -79,6 +87,7 @@ module "example" {
 "@ | Set-Content -LiteralPath (Join-Path $target 'main.tf')
 }
 
+# Print a message to the job log and append it to the GitHub step summary when that file is configured.
 function Write-CiSummary {
     param([string] $Text)
     Write-Host $Text
@@ -87,6 +96,8 @@ function Write-CiSummary {
     }
 }
 
+# Run Terraform tests in the selected directory and save their JUnit report under the runner temp folder.
+# Pass the report and Terraform exit code to the shared sanitization and pass/fail checks.
 function Invoke-CiTest {
     param(
         [string] $Directory,
@@ -99,6 +110,8 @@ function Invoke-CiTest {
     Write-CiTestReport -Name $Name -Path $rawReport -ExitCode $LASTEXITCODE
 }
 
+# Create sanitized JSON from JUnit without raw diagnostics, and log executed/failed test counts.
+# Reject missing reports, nonzero exit codes, failed cases and suites with no executed tests.
 function Write-CiTestReport {
     param(
         [Parameter(Mandatory)][string] $Name,
@@ -135,6 +148,7 @@ function Write-CiTestReport {
     }
 }
 
+# Return Azure CLI JSON as PowerShell data (objects as hashtables), throwing on nonzero exit codes.
 function Invoke-CiAzureJson {
     param([string[]] $Arguments)
     $output = & az @Arguments --only-show-errors --output json
@@ -142,6 +156,7 @@ function Invoke-CiAzureJson {
     ($output -join "`n") | ConvertFrom-Json -AsHashtable
 }
 
+# Require repository context plus numeric GitHub run ID/attempt, then return the run-attempt identifier.
 function Get-CiRunIdentity {
     foreach ($name in @('GITHUB_REPOSITORY', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT')) {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Missing run identity: $name." }
@@ -152,6 +167,7 @@ function Get-CiRunIdentity {
     "$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)"
 }
 
+# Build the repository/run/module-specific blob path used to store and find a cleanup ledger.
 function Get-CiLedgerBlob {
     param(
         [ValidatePattern('^\d+-\d+$')][string] $RunIdentity,
@@ -160,6 +176,8 @@ function Get-CiLedgerBlob {
     "ledgers/$($env:GITHUB_REPOSITORY)/$RunIdentity/$Module.json"
 }
 
+# Save the ledger as temporary JSON and overwrite its blob in the configured state container.
+# Use Azure login authentication and the repository/run/module key so recovery finds this deployment.
 function Write-CiLedger {
     param([hashtable] $Ledger)
     $path = Join-Path (Get-CiTemporaryRoot) "$($Ledger.module)-ledger.json"
@@ -172,6 +190,9 @@ function Write-CiLedger {
     )
 }
 
+# Reject malformed or mismatched ledgers: check ownership, commit format, blob/state paths and phase.
+# Require a valid expiry timestamp, absent-before-deploy proof and unique group IDs in the CI subscription.
+# Expiration and GitHub run-completion checks are handled by the cleanup caller.
 function Assert-CiLedger {
     param([hashtable] $Ledger, [string] $ExpectedBlob)
     foreach ($field in @('repository', 'run_identity', 'module', 'subscription_id', 'commit', 'expires_at', 'resource_groups', 'phase', 'verified_absent', 'state_key')) {
@@ -200,6 +221,8 @@ function Assert-CiLedger {
     }
 }
 
+# Extract full IDs of resource-group creations from a Terraform plan, supporting AzureRM and AzAPI.
+# Reject unknown names, AzAPI parents outside the CI subscription and plans with no identifiable groups.
 function Get-CiResourceGroupIds {
     param([hashtable] $Plan)
     $ids = @(
@@ -221,6 +244,7 @@ function Get-CiResourceGroupIds {
     $ids
 }
 
+# Flatten resources from a Terraform state module and all nested child modules for live verification.
 function Get-CiStateResources {
     param([hashtable] $Module)
     if ($Module.ContainsKey('resources')) { foreach ($resource in $Module.resources) { $resource } }
