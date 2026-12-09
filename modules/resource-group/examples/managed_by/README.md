@@ -4,6 +4,9 @@
 
 This example demonstrates how to set the `managed_by` attribute on a resource group. The `managed_by` value indicates that the resource group is managed by another service (for example a managed application or a Databricks workspace) and is surfaced as the `managedBy` property on the underlying ARM resource.
 
+Both groups use subscription-scoped platform naming and an isolated random
+namespace. The location defaults to `uksouth`.
+
 ```hcl
 terraform {
   required_version = ">= 1.9, < 2.0"
@@ -24,33 +27,35 @@ provider "azapi" {}
 
 data "azapi_client_config" "current" {}
 
-# Importing the Azure naming module to ensure resources have unique CAF compliant names.
 module "naming" {
-  source  = "Azure/avm-utl-naming/azure"
-  version = "0.3.0"
-}
+  source = "../../../naming"
 
-module "regions" {
-  source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
-
+  application_id   = "example"
+  environment      = "dev"
   location         = var.location
-  enable_telemetry = var.enable_telemetry
-  is_recommended   = true
+  naming_namespace = "managed-by-rg-${random_string.naming_suffix.result}"
+  uniqueness_scope = lower("/subscriptions/${data.azapi_client_config.current.subscription_id}")
+  resources = {
+    manager = {
+      resource_type = "resource_group"
+      key           = "manager"
+      parent        = lower("/subscriptions/${data.azapi_client_config.current.subscription_id}")
+    }
+  }
 }
 
-# This allows us to randomize the region for the resource group.
-resource "random_integer" "region_index" {
-  max = length(module.regions.regions) - 1
-  min = 0
+resource "random_string" "naming_suffix" {
+  length  = 8
+  upper   = false
+  special = false
 }
 
 # A second resource group used as the "managing" resource. In a real scenario this would be
 # a managed application, Databricks workspace, or another service that owns the lifecycle of
 # the managed resource group.
 resource "azapi_resource" "manager" {
-  location  = module.regions.regions[random_integer.region_index.result].name
-  name      = "${module.naming.names.resource_group.name_unique}-mgr"
+  location  = var.location
+  name      = module.naming.names.manager
   parent_id = "/subscriptions/${data.azapi_client_config.current.subscription_id}"
   type      = "Microsoft.Resources/resourceGroups@2025-04-01"
   body = {
@@ -61,8 +66,10 @@ resource "azapi_resource" "manager" {
 module "resource_group" {
   source = "../../"
 
-  location         = module.regions.regions[random_integer.region_index.result].name
-  name             = module.naming.names.resource_group.name_unique
+  application_id   = "example"
+  environment      = "dev"
+  naming_namespace = "managed-by-rg-${random_string.naming_suffix.result}"
+  location         = var.location
   enable_telemetry = var.enable_telemetry
   managed_by       = azapi_resource.manager.id
 }
@@ -84,7 +91,7 @@ The following requirements are needed by this module:
 The following resources are used by this module:
 
 - [azapi_resource.manager](https://registry.terraform.io/providers/Azure/azapi/latest/docs/resources/resource) (resource)
-- [random_integer.region_index](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/integer) (resource)
+- [random_string.naming_suffix](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/string) (resource)
 - [azapi_client_config.current](https://registry.terraform.io/providers/Azure/azapi/latest/docs/data-sources/client_config) (data source)
 
 <!-- markdownlint-disable MD013 -->
@@ -112,7 +119,7 @@ Description: The Azure region for this module's resources or telemetry deploymen
 
 Type: `string`
 
-Default: `"eastus"`
+Default: `"uksouth"`
 
 ## Outputs
 
@@ -136,15 +143,9 @@ The following Modules are called:
 
 ### <a name="module_naming"></a> [naming](#module\_naming)
 
-Source: Azure/avm-utl-naming/azure
+Source: ../../../naming
 
-Version: 0.3.0
-
-### <a name="module_regions"></a> [regions](#module\_regions)
-
-Source: Azure/avm-utl-regions/azurerm
-
-Version: 0.13.0
+Version:
 
 ### <a name="module_resource_group"></a> [resource\_group](#module\_resource\_group)
 

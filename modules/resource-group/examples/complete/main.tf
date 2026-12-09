@@ -19,30 +19,32 @@ provider "azapi" {}
 
 data "azapi_client_config" "current" {}
 
-# Importing the Azure naming module to ensure resources have unique CAF compliant names.
 module "naming" {
-  source  = "Azure/avm-utl-naming/azure"
-  version = "0.3.0"
-}
+  source = "../../../naming"
 
-module "regions" {
-  source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
-
+  application_id   = "example"
+  environment      = "dev"
   location         = var.location
-  enable_telemetry = var.enable_telemetry
-  is_recommended   = true
+  naming_namespace = "complete-rg-${random_string.naming_suffix.result}"
+  uniqueness_scope = lower("/subscriptions/${data.azapi_client_config.current.subscription_id}")
+  resources = {
+    dependencies = {
+      resource_type = "resource_group"
+      key           = "dependencies"
+      parent        = lower("/subscriptions/${data.azapi_client_config.current.subscription_id}")
+    }
+  }
 }
 
-# This allows us to randomize the region for the resource group.
-resource "random_integer" "region_index" {
-  max = length(module.regions.regions) - 1
-  min = 0
+resource "random_string" "naming_suffix" {
+  length  = 8
+  upper   = false
+  special = false
 }
 
 resource "azapi_resource" "dep" {
-  location  = module.regions.regions[random_integer.region_index.result].name
-  name      = "${module.naming.names.resource_group.name_unique}-dep"
+  location  = var.location
+  name      = module.naming.names.dependencies
   parent_id = "/subscriptions/${data.azapi_client_config.current.subscription_id}"
   type      = "Microsoft.Resources/resourceGroups@2025-04-01"
   body = {
@@ -52,7 +54,7 @@ resource "azapi_resource" "dep" {
 
 resource "azapi_resource" "dep_uai" {
   location               = azapi_resource.dep.location
-  name                   = module.naming.names.user_assigned_identity.name_unique
+  name                   = "id-example-${random_string.naming_suffix.result}"
   parent_id              = azapi_resource.dep.id
   type                   = "Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31"
   body                   = {}
@@ -62,8 +64,10 @@ resource "azapi_resource" "dep_uai" {
 module "resource_group" {
   source = "../../"
 
-  location           = module.regions.regions[random_integer.region_index.result].name
-  name               = module.naming.names.resource_group.name_unique
+  application_id     = "example"
+  environment        = "dev"
+  naming_namespace   = "complete-rg-${random_string.naming_suffix.result}"
+  location           = var.location
   enable_telemetry   = var.enable_telemetry
   ignore_tag_changes = true
   lock = {

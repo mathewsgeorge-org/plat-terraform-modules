@@ -10,7 +10,7 @@ DESCRIPTION
 
 variable "location" {
   type        = string
-  default     = "eastus"
+  default     = "uksouth"
   description = "The Azure region for this module's resources or telemetry deployment."
   nullable    = false
 }

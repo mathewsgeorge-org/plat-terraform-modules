@@ -6,6 +6,7 @@ The upstream MIT licenses and Microsoft attribution remain with each copy.
 
 | Module | Upstream release | Documentation |
 | --- | --- | --- |
+| Resource Group | v0.5.0 | [Module](modules/resource-group/README.md), [customizations](modules/resource-group/CUSTOMIZATIONS.md) |
 | Virtual Network | v0.23.0 | [Module](modules/virtual-network/README.md), [customizations](modules/virtual-network/CUSTOMIZATIONS.md) |
 | Storage Account | v0.11.0 | [Module](modules/storage-account/README.md), [customizations](modules/storage-account/CUSTOMIZATIONS.md) |
 | Shared naming | Local | [Inputs and outputs](modules/naming/README.md), [convention](docs/naming-convention.md) |
@@ -15,13 +16,21 @@ the upstream repositories' historical `terraform-azurerm-` names. Preserve each
 module's provider constraints; configure providers in the calling root.
 
 ```hcl
+module "resource_group" {
+  source = "./modules/resource-group"
+
+  application_id = "pay01"
+  environment    = "dev"
+  location       = "westeurope"
+}
+
 module "network" {
   source = "./modules/virtual-network"
 
   application_id = "pay01"
   environment    = "dev"
   location       = "westeurope"
-  parent_id      = azapi_resource.resource_group.id
+  parent_id      = module.resource_group.resource_id
   address_space  = ["10.40.0.0/16"]
   subnets = {
     app = { address_prefixes = ["10.40.1.0/24"] }
@@ -35,7 +44,13 @@ location, instance, namespace, parent identity or child key changes generated
 names and can force resource replacement. Plan carefully before adopting naming
 for an existing deployment.
 
-Start with the inherited [VNet examples](modules/virtual-network/examples) or
+Resource Group naming derives its scope from the configured provider subscription,
+not a parent resource group. Keep existing group and lock names as explicit
+overrides when adopting the fork. Toggling its upstream `ignore_tag_changes`
+setting can replace the group and its contents, independently of naming.
+
+Start with the inherited [Resource Group examples](modules/resource-group/examples),
+[VNet examples](modules/virtual-network/examples) or
 [Storage examples](modules/storage-account/examples). Examples and tests are
 maintained within each copied module; there is no repository-root examples folder.
 
@@ -72,6 +87,9 @@ Equivalent direct Terraform commands for the focused suites:
 ```powershell
 terraform -chdir=modules\naming init -backend=false
 terraform -chdir=modules\naming test
+terraform -chdir=modules\resource-group init -backend=false
+terraform -chdir=modules\resource-group validate
+terraform -chdir=modules\resource-group test '-filter=tests\naming.tftest.hcl'
 terraform -chdir=modules\virtual-network init -backend=false
 terraform -chdir=modules\virtual-network validate
 terraform -chdir=modules\virtual-network test '-filter=tests\naming.tftest.hcl'

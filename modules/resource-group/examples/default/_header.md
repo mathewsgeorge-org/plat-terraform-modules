@@ -1,3 +1,6 @@
-# terraform-azurerm-ecm-res-resource-resourcegroup for azurerm v4
+# Default Resource Group Deployment
 
-This module is used to deploy an Azure Resource Group
+Deploys the customized local Resource Group fork with platform-generated names.
+The location defaults to `uksouth`; a random namespace isolates each deployment.
+This example creates a real resource group. Disable telemetry with
+`enable_telemetry = false` when subscription deployment telemetry is not desired.

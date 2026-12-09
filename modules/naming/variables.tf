@@ -57,7 +57,7 @@ variable "naming_namespace" {
 
 variable "uniqueness_scope" {
   type        = string
-  description = "Stable deployment scope: the subscription ID for resource groups, otherwise normally the full resource-group ID. Included in every generated name's hash."
+  description = "Stable deployment scope: the full subscription resource ID for resource groups, otherwise normally the full resource-group ID. Included in every generated name's hash."
   nullable    = false
 
   validation {

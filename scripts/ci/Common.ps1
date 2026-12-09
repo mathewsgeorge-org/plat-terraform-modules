@@ -24,22 +24,22 @@ function Get-CiRepositoryRoot {
 
 # Build the directory path for the selected supported Terraform module under the repository root.
 function Get-CiModuleDirectory {
-    param([ValidateSet('naming', 'virtual-network', 'storage-account')][string] $Module)
+    param([ValidateSet('naming', 'virtual-network', 'storage-account', 'resource-group')][string] $Module)
     Join-Path (Get-CiRepositoryRoot) "modules\$Module"
 }
 
 # Choose module pipelines from changed Git paths, skipping Markdown files and documentation directories.
-# Shared naming/CI/static-analysis changes or unfamiliar modules select all three; unrelated paths select none.
+# Shared naming/CI/static-analysis changes or unfamiliar modules select all four; unrelated paths select none.
 function Get-CiChangedModules {
     param([string[]] $Paths = @())
-    $all = @('naming', 'virtual-network', 'storage-account')
+    $all = @('naming', 'virtual-network', 'storage-account', 'resource-group')
     $selected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($path in $Paths) {
         if ($path -match '\.(md|markdown)$' -or $path -match '(^|/)docs/') { continue }
         if ($path -eq '.tflint.hcl' -or $path -match '^(modules/naming/|scripts/ci/|tests/|\.github/workflows/)' -or $path -match '^[^/]+\.tf$') {
             return $all
         }
-        if ($path -match '^modules/(virtual-network|storage-account)/') {
+        if ($path -match '^modules/(virtual-network|storage-account|resource-group)/') {
             [void]$selected.Add($Matches[1])
         } elseif ($path.StartsWith('modules/', [System.StringComparison]::Ordinal)) {
             return $all
@@ -60,7 +60,7 @@ function Get-CiTemporaryRoot {
 # Reject destinations inside the checkout or on a different filesystem volume from the example.
 function New-CiExampleWrapper {
     param(
-        [ValidateSet('virtual-network', 'storage-account')][string] $Module,
+        [ValidateSet('virtual-network', 'storage-account', 'resource-group')][string] $Module,
         [string] $Directory
     )
     $root = Get-CiRepositoryRoot
@@ -171,7 +171,7 @@ function Get-CiRunIdentity {
 function Get-CiLedgerBlob {
     param(
         [ValidatePattern('^\d+-\d+$')][string] $RunIdentity,
-        [ValidateSet('virtual-network', 'storage-account')][string] $Module
+        [ValidateSet('virtual-network', 'storage-account', 'resource-group')][string] $Module
     )
     "ledgers/$($env:GITHUB_REPOSITORY)/$RunIdentity/$Module.json"
 }

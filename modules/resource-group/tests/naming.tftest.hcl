@@ -19,6 +19,13 @@ mock_provider "azapi" {
 
 mock_provider "random" {}
 
+override_resource {
+  target = azapi_resource.this
+  values = {
+    id = "/subscriptions/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/resourceGroups/mocked"
+  }
+}
+
 variables {
   application_id   = "platform"
   environment      = "test"

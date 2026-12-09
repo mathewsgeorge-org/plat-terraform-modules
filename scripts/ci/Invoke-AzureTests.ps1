@@ -2,7 +2,7 @@
 # Runner loss or teardown failure can require manual cleanup.
 
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('virtual-network', 'storage-account')][string] $Module)
+param([Parameter(Mandatory)][ValidateSet('virtual-network', 'storage-account', 'resource-group')][string] $Module)
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $directory = Get-CiModuleDirectory $Module

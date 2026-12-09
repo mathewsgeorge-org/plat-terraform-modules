@@ -65,7 +65,7 @@ jobs:
         run: |
           . ./scripts/ci/Common.ps1
           if (-not $env:BASE_REF) {
-            $modules = @('naming', 'virtual-network', 'storage-account')
+            $modules = @('naming', 'virtual-network', 'storage-account', 'resource-group')
           } else {
             foreach ($ref in @($env:BASE_REF, $env:HEAD_REF)) {
               & git cat-file -e "$ref^{commit}" 2>$null

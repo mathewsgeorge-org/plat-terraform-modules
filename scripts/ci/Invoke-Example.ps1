@@ -2,7 +2,7 @@
 # Persist private state and exact-group ledgers so failed example cleanup can be recovered safely.
 
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('virtual-network', 'storage-account')][string] $Module)
+param([Parameter(Mandatory)][ValidateSet('virtual-network', 'storage-account', 'resource-group')][string] $Module)
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $identity = Get-CiRunIdentity
@@ -76,7 +76,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect deployed example state.' }
     $state = ($stateJson -join "`n") | ConvertFrom-Json -AsHashtable
     $resources = @(Get-CiStateResources $state.values.root_module)
-    $primaryType = if ($Module -eq 'virtual-network') { 'Microsoft.Network/virtualNetworks@' } else { 'Microsoft.Storage/storageAccounts@' }
+    $primaryType = switch ($Module) {
+        'virtual-network' { 'Microsoft.Network/virtualNetworks@' }
+        'storage-account' { 'Microsoft.Storage/storageAccounts@' }
+        'resource-group' { 'Microsoft.Resources/resourceGroups@' }
+    }
     $primary = @($resources | Where-Object { $_.type -eq 'azapi_resource' -and $_.values.type.StartsWith($primaryType) })
     if ($primary.Count -ne 1) { throw 'Expected exactly one primary resource in the deployed example.' }
     foreach ($resource in $resources | Where-Object type -eq 'azapi_resource') {
@@ -97,6 +101,9 @@ try {
     }
     if ($Module -eq 'storage-account' -and $primary[0].values.name -notmatch '^[a-z0-9]{3,24}$') {
         throw 'Deployed storage account name is invalid.'
+    }
+    if ($Module -eq 'resource-group' -and $primary[0].values.name -notmatch '^[a-zA-Z0-9_().-]{0,89}[a-zA-Z0-9_()-]$') {
+        throw 'Deployed resource group name is invalid.'
     }
     & terraform "-chdir=$directory" plan -input=false -no-color -detailed-exitcode
     if ($LASTEXITCODE -eq 2) { throw 'The second example plan contains changes; idempotency failed.' }

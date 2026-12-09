@@ -4,6 +4,10 @@
 
 This example demonstrates how to deploy a resource group with `ignore_tag_changes = true` so tag updates do not trigger infrastructure changes.
 
+Uses platform naming with an isolated random namespace and defaults to `uksouth`.
+Do not toggle `ignore_tag_changes` on an existing group without reviewing the
+replacement plan: the two settings use distinct upstream resource addresses.
+
 ```hcl
 terraform {
   required_version = ">= 1.9, < 2.0"
@@ -24,32 +28,19 @@ provider "azapi" {}
 
 # Configure AzureRM in the caller only while upgrading from a module version that used it.
 
-# Importing the Azure naming module to ensure resources have unique CAF compliant names.
-module "naming" {
-  source  = "Azure/avm-utl-naming/azure"
-  version = "0.3.0"
-}
-
-module "regions" {
-  source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
-
-  location         = var.location
-  enable_telemetry = var.enable_telemetry
-  is_recommended   = true
-}
-
-# This allows us to randomize the region for the resource group.
-resource "random_integer" "region_index" {
-  max = length(module.regions.regions) - 1
-  min = 0
+resource "random_string" "naming_suffix" {
+  length  = 8
+  upper   = false
+  special = false
 }
 
 module "resource_group" {
   source = "../../"
 
-  location           = module.regions.regions[random_integer.region_index.result].name
-  name               = module.naming.names.resource_group.name_unique
+  application_id     = "example"
+  environment        = "dev"
+  naming_namespace   = "ignore-tags-rg-${random_string.naming_suffix.result}"
+  location           = var.location
   enable_telemetry   = var.enable_telemetry
   ignore_tag_changes = true
   tags = {
@@ -74,7 +65,7 @@ The following requirements are needed by this module:
 
 The following resources are used by this module:
 
-- [random_integer.region_index](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/integer) (resource)
+- [random_string.naming_suffix](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/string) (resource)
 
 <!-- markdownlint-disable MD013 -->
 ## Required Inputs
@@ -101,7 +92,7 @@ Description: The Azure region for this module's resources or telemetry deploymen
 
 Type: `string`
 
-Default: `"eastus"`
+Default: `"uksouth"`
 
 ## Outputs
 
@@ -122,18 +113,6 @@ Description: The resource Id of the resource group
 ## Modules
 
 The following Modules are called:
-
-### <a name="module_naming"></a> [naming](#module\_naming)
-
-Source: Azure/avm-utl-naming/azure
-
-Version: 0.3.0
-
-### <a name="module_regions"></a> [regions](#module\_regions)
-
-Source: Azure/avm-utl-regions/azurerm
-
-Version: 0.13.0
 
 ### <a name="module_resource_group"></a> [resource\_group](#module\_resource\_group)
 

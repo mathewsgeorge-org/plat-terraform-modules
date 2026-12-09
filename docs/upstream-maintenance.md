@@ -6,6 +6,7 @@ Preserve each copied `LICENSE`, copyright notice and upstream attribution.
 
 | Local module | Upstream repository | Tag | Commit |
 | --- | --- | --- | --- |
+| Resource Group | [Source](https://github.com/Azure/terraform-azurerm-avm-res-resources-resourcegroup) | v0.5.0 | `4c7e926d9aa11000d7c31a6b4c26100371b2ac62` |
 | Virtual Network | [Source](https://github.com/Azure/terraform-azurerm-avm-res-network-virtualnetwork) | v0.23.0 | `874b2d1ce38cd59ca0759d416cb3e174c2543ffb` |
 | Storage Account | [Source](https://github.com/Azure/terraform-azurerm-avm-res-storage-storageaccount) | v0.11.0 | `226f9bbefcc9299ad46f6263fc9005edb39a38e5` |
 
@@ -41,6 +42,20 @@ and the upstream terraform-docs configuration; do not hand-edit generated output
 Pinned registry utility dependencies remain dependencies, not local AVM copies.
 The library is therefore not an offline dependency bundle. Upgrading a utility
 module requires the same naming/behavior compatibility checks.
+
+## Resource Group upgrade checks
+
+The Resource Group fork uses subscription-scoped naming derived from its provider,
+not a parent group. Preserve both upstream tag-management resource addresses,
+their counts, all migration/removed blocks, RBAC GUID semantics and the original
+outputs when upgrading. Existing group and lock names must remain explicit during
+adoption. Toggling `ignore_tag_changes` can replace the group and its contents.
+
+The inherited unit tests remain, with the null-name and default-lock expectations
+adapted to platform naming. Run the added naming suite and approved integration
+smoke test, and review subscription-deployment telemetry permissions. The default
+example is isolated by a random namespace and uses `uksouth`; its CI recovery
+continues to require exact recorded groups and pre-deployment absence proof.
 
 ## App Service: future scope
 

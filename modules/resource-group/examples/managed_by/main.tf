@@ -17,33 +17,35 @@ provider "azapi" {}
 
 data "azapi_client_config" "current" {}
 
-# Importing the Azure naming module to ensure resources have unique CAF compliant names.
 module "naming" {
-  source  = "Azure/avm-utl-naming/azure"
-  version = "0.3.0"
-}
+  source = "../../../naming"
 
-module "regions" {
-  source  = "Azure/avm-utl-regions/azurerm"
-  version = "0.13.0"
-
+  application_id   = "example"
+  environment      = "dev"
   location         = var.location
-  enable_telemetry = var.enable_telemetry
-  is_recommended   = true
+  naming_namespace = "managed-by-rg-${random_string.naming_suffix.result}"
+  uniqueness_scope = lower("/subscriptions/${data.azapi_client_config.current.subscription_id}")
+  resources = {
+    manager = {
+      resource_type = "resource_group"
+      key           = "manager"
+      parent        = lower("/subscriptions/${data.azapi_client_config.current.subscription_id}")
+    }
+  }
 }
 
-# This allows us to randomize the region for the resource group.
-resource "random_integer" "region_index" {
-  max = length(module.regions.regions) - 1
-  min = 0
+resource "random_string" "naming_suffix" {
+  length  = 8
+  upper   = false
+  special = false
 }
 
 # A second resource group used as the "managing" resource. In a real scenario this would be
 # a managed application, Databricks workspace, or another service that owns the lifecycle of
 # the managed resource group.
 resource "azapi_resource" "manager" {
-  location  = module.regions.regions[random_integer.region_index.result].name
-  name      = "${module.naming.names.resource_group.name_unique}-mgr"
+  location  = var.location
+  name      = module.naming.names.manager
   parent_id = "/subscriptions/${data.azapi_client_config.current.subscription_id}"
   type      = "Microsoft.Resources/resourceGroups@2025-04-01"
   body = {
@@ -54,8 +56,10 @@ resource "azapi_resource" "manager" {
 module "resource_group" {
   source = "../../"
 
-  location         = module.regions.regions[random_integer.region_index.result].name
-  name             = module.naming.names.resource_group.name_unique
+  application_id   = "example"
+  environment      = "dev"
+  naming_namespace = "managed-by-rg-${random_string.naming_suffix.result}"
+  location         = var.location
   enable_telemetry = var.enable_telemetry
   managed_by       = azapi_resource.manager.id
 }

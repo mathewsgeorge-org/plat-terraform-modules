@@ -252,55 +252,56 @@ run "maximum_lengths_accepted" {
     error_message = "Azure's inclusive upper length limits must be accepted."
   }
 
-  run "resource_group_overrides" {
-    command = plan
-    variables {
-      uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000001"
-      resources = {
-        generated = { resource_type = "resource_group" }
-        shortest  = { resource_type = "resource_group", name = "a" }
-        legacy    = { resource_type = "resource_group", name = "Existing_Group.(1)" }
-      }
-    }
-    assert {
-      condition = (
-        can(regex("^rg-pay01-dev-weu-001-[0-9a-f]{8}$", output.names.generated)) &&
-        output.names.shortest == "a" &&
-        output.names.legacy == "Existing_Group.(1)"
-      )
-      error_message = "Resource groups must use the rg prefix and preserve valid overrides, including one-character names."
-    }
-  }
+}
 
-  run "resource_group_too_long" {
-    command = plan
-    variables {
-      resources = { group = { resource_type = "resource_group", name = join("", [for i in range(91) : "a"]) } }
+run "resource_group_overrides" {
+  command = plan
+  variables {
+    uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000001"
+    resources = {
+      generated = { resource_type = "resource_group" }
+      shortest  = { resource_type = "resource_group", name = "a" }
+      legacy    = { resource_type = "resource_group", name = "Existing_Group.(1)" }
     }
-    expect_failures = [output.names]
   }
+  assert {
+    condition = (
+      can(regex("^rg-pay01-dev-weu-001-[0-9a-f]{8}$", output.names.generated)) &&
+      output.names.shortest == "a" &&
+      output.names.legacy == "Existing_Group.(1)"
+    )
+    error_message = "Resource groups must use the rg prefix and preserve valid overrides, including one-character names."
+  }
+}
 
-  run "resource_group_trailing_period" {
-    command = plan
-    variables {
-      resources = { group = { resource_type = "resource_group", name = "existing." } }
-    }
-    expect_failures = [output.names]
+run "resource_group_too_long" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = join("", [for i in range(91) : "a"]) } }
   }
+  expect_failures = [output.names]
+}
 
-  run "resource_group_invalid_characters" {
-    command = plan
-    variables {
-      resources = { group = { resource_type = "resource_group", name = "invalid/group" } }
-    }
-    expect_failures = [output.names]
+run "resource_group_trailing_period" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = "existing." } }
   }
+  expect_failures = [output.names]
+}
 
-  run "resource_group_empty_name" {
-    command = plan
-    variables {
-      resources = { group = { resource_type = "resource_group", name = "" } }
-    }
-    expect_failures = [output.names]
+run "resource_group_invalid_characters" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = "invalid/group" } }
   }
+  expect_failures = [output.names]
+}
+
+run "resource_group_empty_name" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = "" } }
+  }
+  expect_failures = [output.names]
 }

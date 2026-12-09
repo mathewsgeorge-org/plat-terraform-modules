@@ -57,14 +57,16 @@ try {
     foreach ($case in @(
         @{ paths = @('modules/virtual-network/main.tf'); expected = @('virtual-network') }
         @{ paths = @('modules/storage-account/tests/unit/default.tftest.hcl'); expected = @('storage-account') }
+        @{ paths = @('modules/resource-group/main.tf'); expected = @('resource-group') }
         @{ paths = @('modules/virtual-network/main.tf', 'modules/storage-account/main.tf'); expected = @('virtual-network', 'storage-account') }
-        @{ paths = @('modules/naming/main.tf'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('scripts/ci/Common.ps1'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('.github/workflows/validate.yml'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('.tflint.hcl'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('tests/shared.ps1', 'main.tf'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('modules/new-module/main.tf'); expected = @('naming', 'virtual-network', 'storage-account') }
-        @{ paths = @('docs/github-actions.md', 'modules/virtual-network/README.md', 'modules/storage-account/docs/usage.txt'); expected = @() }
+        @{ paths = @('modules/storage-account/main.tf', 'modules/resource-group/UPSTREAM.json'); expected = @('storage-account', 'resource-group') }
+        @{ paths = @('modules/naming/main.tf'); expected = @('naming', 'virtual-network', 'storage-account', 'resource-group') }
+        @{ paths = @('scripts/ci/Common.ps1'); expected = @('naming', 'virtual-network', 'storage-account', 'resource-group') }
+        @{ paths = @('.github/workflows/validate.yml'); expected = @('naming', 'virtual-network', 'storage-account', 'resource-group') }
+        @{ paths = @('.tflint.hcl'); expected = @('naming', 'virtual-network', 'storage-account', 'resource-group') }
+        @{ paths = @('tests/shared.ps1', 'main.tf'); expected = @('naming', 'virtual-network', 'storage-account', 'resource-group') }
+        @{ paths = @('modules/new-module/main.tf'); expected = @('naming', 'virtual-network', 'storage-account', 'resource-group') }
+        @{ paths = @('docs/github-actions.md', 'modules/virtual-network/README.md', 'modules/storage-account/docs/usage.txt', 'modules/resource-group/README.md'); expected = @() }
         @{ paths = @('modules/virtual-network/main.tf', 'modules/storage-account/README.md'); expected = @('virtual-network') }
         @{ paths = @('modules/storage-account/deleted.tf', 'modules/virtual-network/moved.tf', 'modules/storage-account/main.tf'); expected = @('virtual-network', 'storage-account') }
         @{ paths = @(); expected = @() }
@@ -74,7 +76,7 @@ try {
             throw "Incorrect module selection for [$($case.paths -join ', ')]: [$($actual -join ', ')]."
         }
     }
-    Write-Host 'Module change-selection tests passed (13 cases).'
+    Write-Host 'Module change-selection tests passed (15 cases).'
     $env:GITHUB_REPOSITORY = 'example/terraform-library'
     $env:GITHUB_API_URL = 'https://github.invalid'
     $env:GH_TOKEN = 'mock-github-token'
@@ -176,6 +178,12 @@ try {
     }
     $blob = Get-CiLedgerBlob -RunIdentity '123-1' -Module 'virtual-network'
     Assert-CiLedger $valid $blob
+    $resourceGroupLedger = $valid.Clone()
+    $resourceGroupLedger.module = 'resource-group'
+    $resourceGroupLedger.state_key = "$env:GITHUB_REPOSITORY/examples/123-1/resource-group.tfstate"
+    $resourceGroupBlob = Get-CiLedgerBlob -RunIdentity '123-1' -Module 'resource-group'
+    Assert-CiLedger $resourceGroupLedger $resourceGroupBlob
+    Assert-Rejected { Assert-CiLedger $resourceGroupLedger $blob } 'cross-module resource-group ledger path'
     foreach ($case in @(
         @{ field = 'repository'; value = 'other/repository' }
         @{ field = 'subscription_id'; value = '00000000-0000-0000-0000-000000000002' }
@@ -209,6 +217,10 @@ try {
     if ($ids.Count -ne 2 -or $ids[0] -ne $group) { throw 'Exact planned group-ID discovery failed.' }
     $plan.resource_changes[1].change.after.parent_id = '/subscriptions/other'
     Assert-Rejected { Get-CiResourceGroupIds $plan } 'cross-subscription group plan'
+    $plan.resource_changes[1].change.after.parent_id = "/subscriptions/$env:ARM_SUBSCRIPTION_ID"
+    $plan.resource_changes[1].change.after.name = $null
+    Assert-Rejected { Get-CiResourceGroupIds $plan } 'unknown AzAPI group name'
+    $plan.resource_changes[1].change.after.name = 'rg-storage'
     $plan.resource_changes[0].change.after.name = $null
     Assert-Rejected { Get-CiResourceGroupIds $plan } 'unknown group name'
     Assert-Rejected { Get-CiResourceGroupIds @{ resource_changes = @() } } 'empty group plan'
