@@ -22,8 +22,9 @@ module "naming" {
 
 Required inputs: `application_id`, `environment`, canonical `location`,
 `uniqueness_scope` and `resources`. Optional `instance` defaults to `"001"` and
-`naming_namespace` defaults to `""`. The scope is normally the full resource-group
-ID and is case-normalized before hashing.
+`naming_namespace` defaults to `""`. The scope is the full subscription resource
+ID (`/subscriptions/<subscription-id>`) for resource groups, otherwise normally
+the full resource-group ID. It is case-normalized before hashing.
 
 Each `resources` value has a required `resource_type` and optional `key` (child
 discriminator), `parent` (stable parent identity), `name` (unchanged explicit
@@ -33,7 +34,7 @@ Map keys identify outputs and are not themselves used as child discriminators.
 The `names` output maps the original request keys to validated effective names;
 `region_abbreviation` exposes the configured location's abbreviation.
 
-Supported types: `virtual_network`, `subnet`, `peering`, `delegation`,
+Supported types: `resource_group` (prefix `rg`), `virtual_network`, `subnet`, `peering`, `delegation`,
 `storage_account`, `container`, `queue`, `table`, `share`, `filesystem`,
 `local_user`, `private_endpoint`, `network_interface`, `service_connection`,
 `dns_zone_group`, `ip_configuration`, `diagnostic_setting`, `lock`.

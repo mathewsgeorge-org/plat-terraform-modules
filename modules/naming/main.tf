@@ -12,6 +12,7 @@ locals {
 
   # Rules are kept separate from formatting so explicit overrides are validated too.
   rules = {
+    resource_group     = { prefix = "rg", min = 1, max = 90, compact = false, pattern = "^[a-zA-Z0-9_().-]{0,89}[a-zA-Z0-9_()-]$" }
     virtual_network    = { prefix = "vnet", min = 2, max = 64, compact = false, pattern = "^[a-zA-Z0-9][a-zA-Z0-9_.-]*[a-zA-Z0-9_]$" }
     subnet             = { prefix = "snet", min = 1, max = 80, compact = false, pattern = "^[a-zA-Z0-9]([a-zA-Z0-9_.-]*[a-zA-Z0-9_])?$" }
     peering            = { prefix = "peer", min = 1, max = 80, compact = false, pattern = "^[a-zA-Z0-9]([a-zA-Z0-9_.-]*[a-zA-Z0-9_])?$" }
