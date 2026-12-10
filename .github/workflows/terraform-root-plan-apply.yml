@@ -81,9 +81,15 @@ jobs:
         env:
           MODULE_REPO_TOKEN: ${{ secrets.module_repo_token }}
         run: |
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          CLEAN_MODULE_REPO_TOKEN="$(printf '%s' "$MODULE_REPO_TOKEN" | tr -d '\r\n')"
+          if [ -z "$CLEAN_MODULE_REPO_TOKEN" ]; then
+            echo "module_repo_token is empty after trimming newline characters." >&2
+            exit 1
+          fi
+          AUTH_GITHUB_URL="https://x-access-token:${CLEAN_MODULE_REPO_TOKEN}@github.com/"
+          git config --global --add url."${AUTH_GITHUB_URL}".insteadOf "https://github.com/"
+          git config --global --add url."${AUTH_GITHUB_URL}".insteadOf "ssh://git@github.com/"
+          git config --global --add url."${AUTH_GITHUB_URL}".insteadOf "git@github.com:"
 
       - name: Authenticate to Azure with OIDC
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
@@ -156,9 +162,15 @@ jobs:
         env:
           MODULE_REPO_TOKEN: ${{ secrets.module_repo_token }}
         run: |
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          CLEAN_MODULE_REPO_TOKEN="$(printf '%s' "$MODULE_REPO_TOKEN" | tr -d '\r\n')"
+          if [ -z "$CLEAN_MODULE_REPO_TOKEN" ]; then
+            echo "module_repo_token is empty after trimming newline characters." >&2
+            exit 1
+          fi
+          AUTH_GITHUB_URL="https://x-access-token:${CLEAN_MODULE_REPO_TOKEN}@github.com/"
+          git config --global --add url."${AUTH_GITHUB_URL}".insteadOf "https://github.com/"
+          git config --global --add url."${AUTH_GITHUB_URL}".insteadOf "ssh://git@github.com/"
+          git config --global --add url."${AUTH_GITHUB_URL}".insteadOf "git@github.com:"
 
       - name: Authenticate to Azure with OIDC
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
