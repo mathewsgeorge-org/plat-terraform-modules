@@ -63,6 +63,7 @@ env:
 jobs:
   terraform-plan:
     runs-on: ubuntu-latest
+    environment: mat-terraform-ci
 
     steps:
       - name: Checkout repository

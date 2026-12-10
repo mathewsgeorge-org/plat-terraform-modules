@@ -250,7 +250,7 @@ their repository root.
 
 - Use `deploy: false` for PR callers to run `init`, `validate`, `plan` only.
 - Use `deploy: true` for manual callers to run `apply` from the saved plan.
-- Apply runs in environment `mat-terraform-ci`.
+- Both plan and apply jobs run in environment `mat-terraform-ci`.
 
 The template uses AzureRM remote state in a storage account. Callers must pass:
 
