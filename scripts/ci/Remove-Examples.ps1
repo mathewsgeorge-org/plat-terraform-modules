@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d+-\d+$')][string] $RunIdentity,
-    [ValidateSet('virtual-network', 'storage-account')][string] $Module,
+    [ValidateSet('virtual-network', 'storage-account', 'resource-group')][string] $Module,
     [switch] $Expired,
     [switch] $FailIfRecoveryNeeded
 )

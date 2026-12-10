@@ -12,9 +12,11 @@ and manual dispatch. It selects affected modules and calls
 4. For VNet: both existing real-Azure integration suites, including the import and
    external-child preservation scenarios.
 5. For Storage: the existing real-Azure integration suite.
-6. The selected resource module's default example: saved plan, apply, live resource/name verification,
+6. For Resource Group: the credential-gated real-Azure smoke test of its isolated
+   default example, with native Terraform teardown.
+7. The selected resource module's default example: saved plan, apply, live resource/name verification,
    unchanged second plan, destroy and verification that its groups are absent.
-7. An independent example-recovery job and an aggregate pass/fail result.
+8. An independent example-recovery job and an aggregate pass/fail result.
 
 ### Which module pipelines run?
 
@@ -22,15 +24,16 @@ and manual dispatch. It selects affected modules and calls
 | --- | --- |
 | `modules/virtual-network/**` | Virtual Network only |
 | `modules/storage-account/**` | Storage Account only |
-| `modules/naming/**` | Naming, Virtual Network and Storage Account |
-| `scripts/ci/**`, `tests/**`, `.github/workflows/**` or root `.tf` files | All three |
-| Root `.tflint.hcl` | All three |
-| An unrecognized module under `modules/**` | All three existing modules; add explicit routing and validation when introducing a new module |
+| `modules/resource-group/**` | Resource Group only |
+| `modules/naming/**` | Naming, Virtual Network, Storage Account and Resource Group |
+| `scripts/ci/**`, `tests/**`, `.github/workflows/**` or root `.tf` files | All four |
+| Root `.tflint.hcl` | All four |
+| An unrecognized module under `modules/**` | All four existing modules; add explicit routing and validation when introducing a new module |
 | Documentation only (`.md`, `.markdown` or files under `docs/`) or unrelated files | None |
 
 Documentation files are excluded before applying the module rules. Changes to
-both resource modules run both pipelines. Naming changes run both resource
-pipelines because they depend on naming. Each selected pipeline has its own
+multiple resource modules run each affected pipeline. Naming changes run all
+three resource pipelines because they depend on naming. Each selected pipeline has its own
 checks and, for resource modules, Azure integration, example deployment and
 module-scoped recovery jobs. A failing pipeline does not cancel the others.
 
@@ -43,7 +46,7 @@ Each module also starts these credential-free jobs in parallel:
 | --- | --- |
 | `checks` | Formatting, TFLint and Terraform validation of the module and its default example |
 | `mock-tests` | All top-level naming/mock tests; also CI helper tests when the selected module is naming |
-| `unit-tests` | Inherited unit suites for Virtual Network and Storage; skipped for naming |
+| `unit-tests` | Inherited unit suites for Resource Group, Virtual Network and Storage; skipped for naming |
 
 Every job has its own runner, exact-commit checkout, Terraform initialization and
 temporary directories. Mock and unit results use separate sanitized artifacts,
@@ -59,7 +62,7 @@ PR selection compares the PR head with its merge base, so unrelated changes
 on the target branch do not trigger extra modules. Renames include both the old
 and new paths. Pushes compare the previous and current commits. A reviewed
 manual PR run uses the same PR selection rules; a manual run without a PR, or
-a push without a previous commit, tests all three modules.
+a push without a previous commit, tests all four modules.
 
 Keep the single required `terraform-validation` status. It succeeds only when
 all selected pipelines succeed, or reports not applicable when no modules are
@@ -103,7 +106,7 @@ selected module and its locally referenced child modules, plus a separate check
 of the default example. Test fixtures and downloaded dependencies are outside the
 lint scope; fixture behavior and migration snapshots remain unchanged. No Azure
 credentials or external provider ruleset downloads are required.
-Changing the shared configuration selects all three module pipelines.
+Changing the shared configuration selects all four module pipelines.
 
 Scripts are retained for logic that is not a single Terraform command: module
 selection, sanitized test reporting, helper tests, the example deployment and
@@ -125,7 +128,7 @@ The workflows call these PowerShell scripts. Each script has one job:
 | [Common.ps1](../scripts/ci/Common.ps1) | Shared functions for module selection, command execution, sanitized test reports, temporary example wrappers and validated cleanup records. Loaded by workflows and other scripts, not run as a separate test. | Not by itself |
 | [Resolve-WorkflowContext.ps1](../scripts/ci/Resolve-WorkflowContext.ps1) | Reads the GitHub event, selects the exact checkout/comparison commits and emits cloud/status authorization flags. A manually reviewed PR must remain open at the supplied head SHA. | No |
 | [Invoke-Checks.ps1](../scripts/ci/Invoke-Checks.ps1) | Optional local convenience command for formatting, validation, naming/mock and unit tests, and default-example validation. The workflow now runs Terraform directly instead. | No |
-| [Invoke-AzureTests.ps1](../scripts/ci/Invoke-AzureTests.ps1) | Optional convenience command for all integration tests in the selected VNet or Storage module. The workflow now runs Terraform directly instead. Terraform normally removes the test resources afterwards. | Yes |
+| [Invoke-AzureTests.ps1](../scripts/ci/Invoke-AzureTests.ps1) | Optional convenience command for integration tests in the selected Resource Group, VNet or Storage module. The workflow now runs Terraform directly instead. Terraform normally removes the test resources afterwards. | Yes |
 | [Invoke-Example.ps1](../scripts/ci/Invoke-Example.ps1) | Deploys the selected default example, checks the deployed names, confirms a second plan has no changes, then destroys the resources and checks they are gone. Records the resource groups before deployment so cleanup can recover them if needed. | Yes |
 | [Remove-Examples.ps1](../scripts/ci/Remove-Examples.ps1) | Removes leftover example resource groups listed in validated cleanup records. Runs for one workflow run with an optional module filter, or for expired records whose runs have finished. It does not clean up integration-test resources. | No; deletes recorded example groups |
 | [Test-Helpers.ps1](../scripts/ci/Test-Helpers.ps1) | Tests workflow context/trust flags with a fake GitHub API, module selection, sanitized reporting and shared safety checks, including rejecting moved/closed PRs, invalid cleanup records, resource groups in another subscription and example wrappers inside the repository. | No |
@@ -142,7 +145,8 @@ The workflows call these PowerShell scripts. Each script has one job:
   reject empty/failed suites. The naming module's `mock-tests` job also runs both
   `Test-*` scripts.
 - **Default example deployments:** `Invoke-Example.ps1 -Module virtual-network`
-  and `-Module storage-account`, in separate jobs from the integration tests.
+  or `-Module storage-account` or `-Module resource-group`, in separate jobs from
+  the integration tests.
 - **Cleanup after testing:** `Remove-Examples.ps1 -RunIdentity "<run-id>-<attempt>" -Module <module> -FailIfRecoveryNeeded`.
   Each pipeline checks only its own module's ledger, so it cannot delete another
   pipeline's active example. If fallback deletion is needed, validation still fails
@@ -168,8 +172,11 @@ does not guess their names, scan name prefixes, compare subscription baselines,
 or delete those groups with the example janitor. An operator must inspect the
 failed run and Azure activity/state before removing integration leftovers.
 
-Default VNet and Storage examples deploy in `uksouth` unless their `location`
-input is overridden. They retain random naming for deployment isolation.
+Default Resource Group, VNet and Storage examples deploy in `uksouth` unless their
+`location` input is overridden. They retain random naming for deployment isolation.
+The Resource Group smoke test is outside default test discovery; CI runs it only
+in the cloud-authorized, protected-environment job with Azure OIDC credentials.
+It does not run in credential-free naming or inherited unit jobs.
 Both VNet integration fixtures continue to filter recommended, non-EUAP regions
 to the shared naming policy's eight approved regions before randomly selecting
 one. The import/adopt/detach and parent-update scenarios remain unchanged.
@@ -295,6 +302,12 @@ The workflow verifies deployed names against Azure, requires a no-change second
 plan, then destroys using the same remote state. Failures are retained even if
 fallback cleanup later succeeds.
 
+Resource Group's primary resource is itself an AzAPI resource group, including
+either counted tag-management address. Verification uses `az group show` and
+the 1-90 character group-name rules. The same subscription checks, exact-group
+containment, absent-before-apply proof and ledger safeguards apply; this does not
+permit cleanup of pre-existing or unrecorded groups.
+
 ## Example recovery and scheduled cleanup
 
 Each resource module's independent cleanup job runs after its Azure jobs,
@@ -340,6 +353,7 @@ Credential-free checks can also run locally from PowerShell:
 $env:RUNNER_TEMP = Join-Path ([System.IO.Path]::GetTempPath()) "avm-local-checks"
 .\scripts\ci\Test-Helpers.ps1
 .\scripts\ci\Invoke-Checks.ps1 -Module naming
+.\scripts\ci\Invoke-Checks.ps1 -Module resource-group
 .\scripts\ci\Invoke-Checks.ps1 -Module virtual-network
 .\scripts\ci\Invoke-Checks.ps1 -Module storage-account
 ```

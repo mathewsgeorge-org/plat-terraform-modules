@@ -188,6 +188,7 @@ run "all_resource_types" {
   command = plan
   variables {
     resources = {
+      group      = { resource_type = "resource_group" }
       vnet       = { resource_type = "virtual_network" }
       subnet     = { resource_type = "subnet" }
       peer       = { resource_type = "peering" }
@@ -209,7 +210,7 @@ run "all_resource_types" {
     }
   }
   assert {
-    condition     = length(output.names) == 18 && alltrue([for name in values(output.names) : length(name) > 0])
+    condition     = length(output.names) == 19 && alltrue([for name in values(output.names) : length(name) > 0])
     error_message = "Every supported resource type must generate a valid effective name."
   }
 }
@@ -234,6 +235,7 @@ run "maximum_lengths_accepted" {
   command = plan
   variables {
     resources = {
+      group     = { resource_type = "resource_group", name = join("", [for i in range(90) : "a"]) }
       vnet      = { resource_type = "virtual_network", name = join("", [for i in range(64) : "a"]) }
       subnet    = { resource_type = "subnet", name = join("", [for i in range(80) : "a"]) }
       storage   = { resource_type = "storage_account", name = join("", [for i in range(24) : "a"]) }
@@ -246,7 +248,60 @@ run "maximum_lengths_accepted" {
     }
   }
   assert {
-    condition     = length(output.names.storage) == 24 && length(output.names.subnet) == 80 && length(output.names.diag) == 260
+    condition     = length(output.names.group) == 90 && length(output.names.storage) == 24 && length(output.names.subnet) == 80 && length(output.names.diag) == 260
     error_message = "Azure's inclusive upper length limits must be accepted."
   }
+
+}
+
+run "resource_group_overrides" {
+  command = plan
+  variables {
+    uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000001"
+    resources = {
+      generated = { resource_type = "resource_group" }
+      shortest  = { resource_type = "resource_group", name = "a" }
+      legacy    = { resource_type = "resource_group", name = "Existing_Group.(1)" }
+    }
+  }
+  assert {
+    condition = (
+      can(regex("^rg-pay01-dev-weu-001-[0-9a-f]{8}$", output.names.generated)) &&
+      output.names.shortest == "a" &&
+      output.names.legacy == "Existing_Group.(1)"
+    )
+    error_message = "Resource groups must use the rg prefix and preserve valid overrides, including one-character names."
+  }
+}
+
+run "resource_group_too_long" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = join("", [for i in range(91) : "a"]) } }
+  }
+  expect_failures = [output.names]
+}
+
+run "resource_group_trailing_period" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = "existing." } }
+  }
+  expect_failures = [output.names]
+}
+
+run "resource_group_invalid_characters" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = "invalid/group" } }
+  }
+  expect_failures = [output.names]
+}
+
+run "resource_group_empty_name" {
+  command = plan
+  variables {
+    resources = { group = { resource_type = "resource_group", name = "" } }
+  }
+  expect_failures = [output.names]
 }

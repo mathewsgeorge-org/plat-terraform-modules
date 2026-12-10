@@ -25,11 +25,6 @@ foreach ($key in $settings.Keys) {
     [Environment]::SetEnvironmentVariable($key, $settings[$key])
 }
 $group = "/subscriptions/$env:ARM_SUBSCRIPTION_ID/resourceGroups/rg-example-mock"
-$primary = "$group/providers/Microsoft.Network/virtualNetworks/vnet-example-test"
-$groupChange = @{
-    mode = 'managed'; type = 'azurerm_resource_group'
-    change = @{ actions = @('create'); after = @{ name = 'rg-example-mock' } }
-}
 $randomChange = @{
     mode = 'managed'; type = 'random_string'; address = 'module.example.random_string.suffix'
     change = @{ actions = @('create'); after = @{ result = 'mock' } }
@@ -43,7 +38,10 @@ function terraform {
     switch ($arguments[1]) {
         { $_ -in @('init', 'validate') } { return }
         'plan' {
-            if ($arguments -contains '-detailed-exitcode' -and $fake.drift) { $global:LASTEXITCODE = 2 }
+            if ($arguments -contains '-detailed-exitcode') {
+                $fake.idempotency_checked = $true
+                if ($fake.drift) { $global:LASTEXITCODE = 2 }
+            }
             return
         }
         'show' {
@@ -54,8 +52,9 @@ function terraform {
                 return (@{ resource_changes = $changes } | ConvertTo-Json -Depth 15)
             }
             if ($path -like '*example.tfplan') { return (@{ resource_changes = @($groupChange) } | ConvertTo-Json -Depth 15) }
+            $id = if ($fake.outside_recorded_group) { '/subscriptions/other/resourceGroups/unrecorded' } else { $primaryResource.id }
             return (@{ values = @{ root_module = @{ resources = @(
-                @{ type = 'azapi_resource'; values = @{ id = $primary; name = 'vnet-example-test'; type = 'Microsoft.Network/virtualNetworks@2024-07-01' } }
+                @{ type = 'azapi_resource'; address = $groupChange.address; values = @{ id = $id; name = $primaryResource.name; type = $primaryResource.type } }
             ) } } } | ConvertTo-Json -Depth 15)
         }
         'apply' {
@@ -94,7 +93,7 @@ function az {
                     if ($arguments -contains '*' -or $arguments -notcontains '--num-results=*') {
                         throw 'Blob listing must request all results without a standalone wildcard argument.'
                     }
-                    return (ConvertTo-Json -InputObject @(@{ name = 'ledgers/example/terraform-library/123-1/virtual-network.json' }))
+                    return (ConvertTo-Json -InputObject @(@{ name = "ledgers/example/terraform-library/123-1/$($fake.module).json" }))
                 }
                 'download' {
                     $file = $arguments[[array]::IndexOf($arguments, '--file') + 1]
@@ -105,7 +104,18 @@ function az {
             }
         }
         'group exists' { return ($fake.exists | ConvertTo-Json) }
-        'resource show' { return (@{ name = 'vnet-example-test' } | ConvertTo-Json) }
+        'resource show' {
+            $fake.live_verified = $true
+            return (@{ name = $primaryResource.name } | ConvertTo-Json)
+        }
+        'group show' {
+            $name = $arguments[[array]::IndexOf($arguments, '--name') + 1]
+            $subscription = $arguments[[array]::IndexOf($arguments, '--subscription') + 1]
+            if ("/subscriptions/$subscription/resourceGroups/$name" -ne $group) { throw 'Verification requested an unrecorded group.' }
+            $fake.live_verified = $true
+            $liveName = if ($fake.mismatched_live_name) { 'not-the-deployed-name' } else { $primaryResource.name }
+            return (@{ name = $liveName } | ConvertTo-Json)
+        }
         'group delete' {
             $name = $arguments[[array]::IndexOf($arguments, '--name') + 1]
             $subscription = $arguments[[array]::IndexOf($arguments, '--subscription') + 1]
@@ -122,49 +132,75 @@ function az {
 function Start-Sleep { }
 
 try {
-    foreach ($scenario in @('success', 'apply_failure', 'drift', 'destroy_failure', 'unsafe_bootstrap', 'existing_group')) {
-        $fake = @{
-            exists = ($scenario -eq 'existing_group'); ledger = $null; helpers_applied = $false
-            apply_started = $false; destroy_called = $false; delete_count = 0
-            apply_failure = ($scenario -eq 'apply_failure'); drift = ($scenario -eq 'drift')
-            destroy_failure = ($scenario -eq 'destroy_failure'); unsafe_bootstrap = ($scenario -eq 'unsafe_bootstrap')
+    foreach ($module in @('virtual-network', 'storage-account', 'resource-group')) {
+        $primaryResource = switch ($module) {
+            'virtual-network' { @{ id = "$group/providers/Microsoft.Network/virtualNetworks/vnet-example-test"; name = 'vnet-example-test'; type = 'Microsoft.Network/virtualNetworks@2024-07-01' } }
+            'storage-account' { @{ id = "$group/providers/Microsoft.Storage/storageAccounts/stexampletest"; name = 'stexampletest'; type = 'Microsoft.Storage/storageAccounts@2025-01-01' } }
+            'resource-group' { @{ id = $group; name = 'rg-example-mock'; type = 'Microsoft.Resources/resourceGroups@2025-04-01' } }
         }
-        $failure = $null
-        try {
-            & (Join-Path $PSScriptRoot 'Invoke-Example.ps1') -Module virtual-network *> (Join-Path $temporary "$scenario.log")
-        } catch { $failure = $_ }
-        if ($scenario -eq 'success') {
-            if ($failure) { throw $failure }
-            if (-not $fake.helpers_applied -or -not $fake.destroy_called -or $fake.ledger.phase -ne 'destroyed') {
-                throw 'Successful example lifecycle omitted helper initialization, destruction or ledger completion.'
+        $groupChange = @{
+            mode = 'managed'; type = 'azurerm_resource_group'; address = 'module.example.azurerm_resource_group.this'
+            change = @{ actions = @('create'); after = @{ name = 'rg-example-mock' } }
+        }
+        $scenarios = @('success', 'apply_failure', 'drift', 'destroy_failure', 'unsafe_bootstrap', 'existing_group')
+        if ($module -eq 'resource-group') {
+            $groupChange.type = 'azapi_resource'
+            $groupChange.change.after.type = 'Microsoft.Resources/resourceGroups@2025-04-01'
+            $groupChange.change.after.parent_id = "/subscriptions/$env:ARM_SUBSCRIPTION_ID"
+            $scenarios += @('ignore_tag_changes', 'outside_recorded_group', 'mismatched_live_name')
+        }
+        foreach ($scenario in $scenarios) {
+            if ($module -eq 'resource-group') {
+                $label = if ($scenario -eq 'ignore_tag_changes') { 'this_ignore_tag_changes' } else { 'this' }
+                $groupChange.address = "module.example.module.resource_group.azapi_resource.$label[0]"
             }
-        } elseif (-not $failure) { throw "Lifecycle scenario $scenario unexpectedly succeeded." }
-        if ($scenario -in @('apply_failure', 'drift', 'destroy_failure') -and -not $fake.destroy_called) {
-            throw "Lifecycle scenario $scenario did not attempt destruction."
-        }
-        if ($scenario -in @('unsafe_bootstrap', 'existing_group') -and $fake.apply_started) {
-            throw "Lifecycle scenario $scenario started an unsafe Azure deployment."
-        }
-        if ($scenario -eq 'destroy_failure') {
-            & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' -Module storage-account *> (Join-Path $temporary 'other-module.log')
-            if (-not $fake.exists -or $fake.delete_count -ne 0 -or $fake.ledger.phase -ne 'applying') {
-                throw 'Module-scoped cleanup changed another module deployment.'
+            $fake = @{
+                module = $module; live_verified = $false; idempotency_checked = $false
+                exists = ($scenario -eq 'existing_group'); ledger = $null; helpers_applied = $false
+                apply_started = $false; destroy_called = $false; delete_count = 0
+                apply_failure = ($scenario -eq 'apply_failure'); drift = ($scenario -eq 'drift')
+                destroy_failure = ($scenario -eq 'destroy_failure'); unsafe_bootstrap = ($scenario -eq 'unsafe_bootstrap')
+                outside_recorded_group = ($scenario -eq 'outside_recorded_group'); mismatched_live_name = ($scenario -eq 'mismatched_live_name')
             }
-            $recoveryFailed = $false
+            $failure = $null
             try {
-                & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' -Module virtual-network -FailIfRecoveryNeeded *> (Join-Path $temporary 'recovery.log')
-            } catch { $recoveryFailed = $true }
-            if (-not $recoveryFailed -or $fake.exists -or $fake.delete_count -ne 1 -or $fake.ledger.phase -ne 'recovered') {
-                throw 'Fallback recovery did not delete exactly the recorded group and retain a failed validation result.'
+                & (Join-Path $PSScriptRoot 'Invoke-Example.ps1') -Module $module *> (Join-Path $temporary "$module-$scenario.log")
+            } catch { $failure = $_ }
+            if ($scenario -in @('success', 'ignore_tag_changes')) {
+                if ($failure) { throw $failure }
+                if (-not $fake.helpers_applied -or -not $fake.live_verified -or -not $fake.idempotency_checked -or
+                    -not $fake.destroy_called -or $fake.ledger.phase -ne 'destroyed') {
+                    throw 'Successful example lifecycle omitted helper initialization, live verification, idempotency, destruction or ledger completion.'
+                }
+            } elseif (-not $failure) { throw "Lifecycle scenario $scenario unexpectedly succeeded." }
+            if ($scenario -in @('apply_failure', 'drift', 'destroy_failure', 'outside_recorded_group', 'mismatched_live_name') -and -not $fake.destroy_called) {
+                throw "Lifecycle scenario $scenario did not attempt destruction."
             }
-            $fake.exists = $true
-            $replacementRejected = $false
-            try {
-                & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' *> (Join-Path $temporary 'replacement.log')
-            } catch { $replacementRejected = $true }
-            if (-not $replacementRejected -or $fake.delete_count -ne 1) { throw 'Recovery did not protect a replacement group.' }
+            if ($scenario -in @('unsafe_bootstrap', 'existing_group') -and $fake.apply_started) {
+                throw "Lifecycle scenario $scenario started an unsafe Azure deployment."
+            }
+            if ($scenario -eq 'destroy_failure') {
+                $otherModule = if ($module -eq 'storage-account') { 'virtual-network' } else { 'storage-account' }
+                & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' -Module $otherModule *> (Join-Path $temporary 'other-module.log')
+                if (-not $fake.exists -or $fake.delete_count -ne 0 -or $fake.ledger.phase -ne 'applying') {
+                    throw 'Module-scoped cleanup changed another module deployment.'
+                }
+                $recoveryFailed = $false
+                try {
+                    & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' -Module $module -FailIfRecoveryNeeded *> (Join-Path $temporary 'recovery.log')
+                } catch { $recoveryFailed = $true }
+                if (-not $recoveryFailed -or $fake.exists -or $fake.delete_count -ne 1 -or $fake.ledger.phase -ne 'recovered') {
+                    throw 'Fallback recovery did not delete exactly the recorded group and retain a failed validation result.'
+                }
+                $fake.exists = $true
+                $replacementRejected = $false
+                try {
+                    & (Join-Path $PSScriptRoot 'Remove-Examples.ps1') -RunIdentity '123-1' *> (Join-Path $temporary 'replacement.log')
+                } catch { $replacementRejected = $true }
+                if (-not $replacementRejected -or $fake.delete_count -ne 1) { throw 'Recovery did not protect a replacement group.' }
+            }
+            Write-Host "Mocked $module example lifecycle: $scenario passed."
         }
-        Write-Host "Mocked example lifecycle: $scenario passed."
     }
 }
 finally {

@@ -65,6 +65,7 @@ rather than reconstructing names.
 
 | Type | Length | Generated alphabet |
 | --- | --- | --- |
+| Resource group (`rg`) | 1-90 | Lowercase alphanumeric and hyphens |
 | VNet | 2-64 | Lowercase alphanumeric and hyphens |
 | Subnet, peering, delegation | 1-80 | Lowercase alphanumeric and hyphens |
 | Storage account | 3-24 | Lowercase alphanumeric |
@@ -77,8 +78,9 @@ rather than reconstructing names.
 | Management lock | 1-90 | Lowercase alphanumeric and hyphens |
 
 Overrides are never silently sanitized. They are checked against the resource's
-length/character rules, including Azure-permitted network-name underscores and
-periods, table rules, and the special container names `$web`, `$root`, `$logs`.
+length/character rules, including Azure-permitted resource-group underscores,
+parentheses and non-trailing periods, network-name underscores and periods,
+table rules, and the special container names `$web`, `$root`, `$logs`.
 Azure additionally enforces reserved words and service-specific constraints.
 
 Exact subnet names such as `GatewaySubnet`, `AzureFirewallSubnet`,
@@ -94,7 +96,15 @@ References:
 
 ## Collisions and replacement
 
-Resource modules derive deployment scope from the full resource-group ID.
+Resource Group derives deployment scope and parent identity from the configured
+AzAPI provider's full subscription resource ID (`/subscriptions/<id>`), normalized
+to lowercase. Groups have no parent resource group and are unique within their
+subscription. Its primary name is always generated, with no `name` input.
+Optional lock names include the generated group ID as their parent.
+A provider alias selecting another
+subscription therefore changes generated group and lock names.
+
+Other resource modules derive deployment scope from the full resource-group ID.
 Different instances in the same scope need different `instance` values.
 Child map keys are stable logical identities: changing them can change Terraform
 addresses and names. Do not use list position when a stable logical key exists.
@@ -110,5 +120,10 @@ the deployment fails explicitly; choose a different stable namespace or instance
 and replan. There is no random retry, fallback name or automatic rename.
 
 Changing identity inputs, parent identity, explicit overrides or the convention
-can replace resources. Existing resources should keep their explicit names while
-adopting the library. Convention/hash changes require a breaking library release.
+can replace resources. Where overrides are supported, existing resources should
+keep their explicit names while adopting the library. Resource Group has no
+primary-name override; review replacement plans before adopting existing groups.
+Convention/hash changes require a breaking library release.
+The Resource Group fork retains upstream `ignore_tag_changes` behavior: toggling
+it changes resource addresses and can replace the entire group and its contents,
+even when the generated name is unchanged.

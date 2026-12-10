@@ -5,7 +5,7 @@ on:
   workflow_call:
     inputs:
       module:
-        description: Module to validate (naming, virtual-network or storage-account)
+        description: Module to validate (naming, virtual-network, storage-account or resource-group)
         type: string
         required: true
       checkout_ref:
