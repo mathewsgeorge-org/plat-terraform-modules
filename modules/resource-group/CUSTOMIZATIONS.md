@@ -12,9 +12,9 @@ AVM release or a wrapper around a remote resource-group module.
   The sibling `../naming` utility enforces the shared region/environment policy.
   Its Terraform requirement makes the effective library minimum Terraform 1.10;
   the upstream root provider and Terraform constraints are retained unchanged.
-- `name` is optional: omitted or null names use the `resource_group` / `rg`
-  naming rule. Explicit names are preserved and validated, including Azure's
-  one-character minimum and 90-character maximum. Empty names remain invalid.
+- The upstream `name` input is removed. Resource-group names always use the
+  shared `resource_group` / `rg` naming rule, with no caller-supplied override.
+  The shared utility continues to enforce Azure's resource-group naming rules.
 - The provider's `azapi_client_config.current.subscription_id` supplies the
   lowercased subscription resource ID for naming scope and parent identity.
   No caller-supplied parent resource group or environment subscription is used.
@@ -30,14 +30,17 @@ AVM release or a wrapper around a remote resource-group module.
   upstream random region selection and remote CAF naming. Supporting resource
   groups use the local naming utility; the illustrative managed identity name
   remains outside the naming catalogue.
-- The inherited unit suite is retained with naming identity, a generated-null
-  name expectation, and the new generated-lock expectation. Focused mocked
+- The inherited unit suite is retained with naming identity and generated-name
+  expectations. Name-boundary and null-override cases target the shared utility
+  directly because the resource module no longer accepts `name`. Focused mocked
   naming tests and an opt-in real-Azure smoke test supplement it.
 
 ## Adoption and replacement safety
 
-Keep existing resource-group names in `name` and lock names in `lock.name` when
-adopting the fork. Changing identity, namespace, subscription or an override can
+Remove the obsolete `name` argument from callers. Existing groups whose names
+differ from the generated policy name can be replaced; this fork provides no
+primary-name override for adoption. Explicit lock names remain supported through
+`lock.name`. Changing identity, namespace, subscription or a lock override can
 replace generated resources. Toggling upstream `ignore_tag_changes` switches
 resource addresses and can replace the entire group and its contents; this fork
 does not add an automatic state move between those branches. Review the saved

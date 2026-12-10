@@ -11,7 +11,6 @@ module "naming" {
     resource_group = {
       resource_type = "resource_group"
       parent        = local.naming_subscription_id
-      name          = var.name
     }
   }
 }

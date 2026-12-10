@@ -60,37 +60,40 @@ run "stable_names" {
   }
 }
 
-run "explicit_overrides" {
+run "lock_override_preserves_generated_group_name" {
   command = apply
 
   variables {
-    name = "Existing_Group.(1)"
     lock = { kind = "ReadOnly", name = "Existing_Lock-(1)" }
   }
 
   assert {
     condition = (
-      azapi_resource.this[0].name == "Existing_Group.(1)" &&
+      azapi_resource.this[0].name == run.generated_group_and_lock.generated_names.resource_group &&
       azapi_resource.lock[0].name == "Existing_Lock-(1)" &&
       output.generated_names.resource_group == output.name &&
       output.generated_names.lock == "Existing_Lock-(1)" &&
       output.resource_id == azapi_resource.this[0].id &&
       output.location == var.location
     )
-    error_message = "Explicit group/lock names and the original output values must be preserved."
+    error_message = "An explicit lock name must not change the generated group name or original output values."
   }
 }
 
-run "lock_follows_resolved_group_parent" {
+run "different_instance_regenerates_group_and_lock" {
   command = plan
 
   variables {
-    name = "another-existing-group"
+    instance = "002"
   }
 
   assert {
-    condition     = output.generated_names.resource_group == var.name && output.generated_names.lock != run.generated_group_and_lock.generated_names.lock
-    error_message = "Generated lock names must include their resolved resource group's identity."
+    condition = (
+      can(regex("^rg-platform-test-uks-002-[0-9a-f]{8}$", output.generated_names.resource_group)) &&
+      output.generated_names.resource_group != run.generated_group_and_lock.generated_names.resource_group &&
+      output.generated_names.lock != run.generated_group_and_lock.generated_names.lock
+    )
+    error_message = "A different instance must regenerate both the group and its lock name."
   }
 }
 

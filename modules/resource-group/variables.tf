@@ -4,22 +4,6 @@ variable "location" {
   nullable    = false
 }
 
-variable "name" {
-  type        = string
-  default     = null
-  description = "Optional explicit resource-group name, preserved unchanged. When null, the shared naming policy generates a name."
-
-  validation {
-    condition     = var.name == null || can(regex("^[a-zA-Z0-9_().-]{0,89}[a-zA-Z0-9_()-]$", var.name))
-    error_message = <<ERROR_MESSAGE
-    The resource group name must meet the following requirements:
-    - `Between 1 and 90 characters long.`
-    - `Can only contain Alphanumerics, underscores, parentheses, hyphens, periods.`
-    - `Cannot end in a period`
-    ERROR_MESSAGE
-  }
-}
-
 variable "enable_telemetry" {
   type        = bool
   default     = true

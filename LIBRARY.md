@@ -38,15 +38,16 @@ module "network" {
 }
 ```
 
-Individual resource names are not required. Explicit names remain available for
-reserved Azure names and existing deployments. Changing application, environment,
+Resource Group names are always generated. Other modules still allow explicit
+names for reserved Azure names and existing deployments. Changing application, environment,
 location, instance, namespace, parent identity or child key changes generated
 names and can force resource replacement. Plan carefully before adopting naming
 for an existing deployment.
 
 Resource Group naming derives its scope from the configured provider subscription,
-not a parent resource group. Keep existing group and lock names as explicit
-overrides when adopting the fork. Toggling its upstream `ignore_tag_changes`
+not a parent resource group. It has no `name` input: remove that argument from
+callers and review replacements when adopting an existing group with a different
+name. Explicit lock names remain supported. Toggling its upstream `ignore_tag_changes`
 setting can replace the group and its contents, independently of naming.
 
 Start with the inherited [Resource Group examples](modules/resource-group/examples),

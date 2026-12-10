@@ -26,7 +26,9 @@ resource "random_string" "naming_suffix" {
 module "resource_group" {
   source = "../../"
 
-  name             = "default-rg-${random_string.naming_suffix.result}"
+  application_id   = "example"
+  environment      = "dev"
+  naming_namespace = "default-rg-${random_string.naming_suffix.result}"
   location         = var.location
   enable_telemetry = var.enable_telemetry
 }

@@ -2,7 +2,6 @@ variables {
   application_id = "platform"
   environment    = "test"
   location       = "eastus"
-  name           = "rg-test"
   lock = {
     kind = "CanNotDelete"
   }
@@ -46,78 +45,83 @@ run "test_valid_resource_group_name" {
     random = random
   }
 
-  variables {
-    name = "rg-niceresourcegroup-name"
+  assert {
+    condition     = azapi_resource.this[0].name == output.generated_names.resource_group && can(regex("^rg-platform-test-eus-001-[0-9a-f]{8}$", output.name))
+    error_message = "The resource-group name must always come from the shared naming policy."
   }
 }
 
 run "test_invalid_resource_group_name_end_with_period" {
   command = plan
 
-  providers = {
-    azapi = azapi
-
-    random = random
+  module {
+    source = "../naming"
   }
 
   variables {
-    name = "badresourcegroupname."
+    uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    resources = {
+      group = { resource_type = "resource_group", name = "badresourcegroupname." }
+    }
   }
 
   expect_failures = [
-    var.name
+    output.names
   ]
 }
 
 run "test_invalid_resource_group_name_greater_then_90_characters" {
   command = plan
 
-  providers = {
-    azapi = azapi
-
-    random = random
+  module {
+    source = "../naming"
   }
 
   variables {
-    name = "rgasdflkjsakj93jkdie9042ikojdioe03iorergasdflkjsakj93jkdie9042ikojdioe03iorergasdflkjsakj93jkdie9042ikojdioe03iore"
+    uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    resources = {
+      group = { resource_type = "resource_group", name = "rgasdflkjsakj93jkdie9042ikojdioe03iorergasdflkjsakj93jkdie9042ikojdioe03iorergasdflkjsakj93jkdie9042ikojdioe03iore" }
+    }
   }
   expect_failures = [
-    var.name
+    output.names
   ]
 }
 
 run "test_invalid_resource_group_name_empty" {
   command = plan
 
-  providers = {
-    azapi = azapi
-
-    random = random
+  module {
+    source = "../naming"
   }
 
   variables {
-    name = ""
+    uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    resources = {
+      group = { resource_type = "resource_group", name = "" }
+    }
   }
   expect_failures = [
-    var.name
+    output.names
   ]
 }
 
-run "test_resource_group_name_null_generates_name" {
+run "test_naming_policy_null_override_generates_name" {
   command = plan
 
-  providers = {
-    azapi = azapi
-
-    random = random
+  module {
+    source = "../naming"
   }
 
   variables {
-    name = null
+    uniqueness_scope = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    resources = {
+      group = { resource_type = "resource_group", name = null }
+    }
   }
   assert {
-    condition     = can(regex("^rg-platform-test-eus-001-[0-9a-f]{8}$", azapi_resource.this[0].name))
-    error_message = "A null name must opt into platform name generation."
+    condition     = can(regex("^rg-platform-test-eus-001-[0-9a-f]{8}$", output.names.group))
+    error_message = "The naming policy must generate a name when no override is supplied."
   }
 }
 

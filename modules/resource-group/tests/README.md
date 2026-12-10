@@ -13,10 +13,11 @@ terraform -chdir=modules\resource-group test '-test-directory=tests\unit'
 ```
 
 The top-level naming suite mocks AzAPI and random providers. It covers generated
-group/lock names, explicit overrides, provider subscription scope and case
+group/lock names, explicit lock overrides, provider subscription scope and case
 normalization, optional locks, and both upstream tag-management addresses.
 The inherited unit suite retains name, lock, role-assignment and tag-mode
-coverage. Only expectations affected by optional/generated names are adapted.
+coverage. Name-boundary and null-override cases exercise the shared naming
+utility directly; the resource module has no primary `name` input.
 
 ## Real-Azure smoke test: explicit credentials and approval required
 

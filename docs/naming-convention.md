@@ -99,8 +99,9 @@ References:
 Resource Group derives deployment scope and parent identity from the configured
 AzAPI provider's full subscription resource ID (`/subscriptions/<id>`), normalized
 to lowercase. Groups have no parent resource group and are unique within their
-subscription. Optional lock names include the resolved group ID as their parent,
-including an explicit group-name override. A provider alias selecting another
+subscription. Its primary name is always generated, with no `name` input.
+Optional lock names include the generated group ID as their parent.
+A provider alias selecting another
 subscription therefore changes generated group and lock names.
 
 Other resource modules derive deployment scope from the full resource-group ID.
@@ -119,8 +120,10 @@ the deployment fails explicitly; choose a different stable namespace or instance
 and replan. There is no random retry, fallback name or automatic rename.
 
 Changing identity inputs, parent identity, explicit overrides or the convention
-can replace resources. Existing resources should keep their explicit names while
-adopting the library. Convention/hash changes require a breaking library release.
+can replace resources. Where overrides are supported, existing resources should
+keep their explicit names while adopting the library. Resource Group has no
+primary-name override; review replacement plans before adopting existing groups.
+Convention/hash changes require a breaking library release.
 The Resource Group fork retains upstream `ignore_tag_changes` behavior: toggling
 it changes resource addresses and can replace the entire group and its contents,
 even when the generated name is unchanged.

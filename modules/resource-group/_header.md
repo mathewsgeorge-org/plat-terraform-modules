@@ -11,16 +11,19 @@ Supply `application_id`, `environment` and canonical `location`. Optional
 `instance` defaults to `001`; `naming_namespace` defaults to empty. The shared
 [naming policy](../../docs/naming-convention.md) generates `rg-...` names using
 the configured AzAPI provider's subscription resource ID as scope. No parent
-resource group is required. Approved regions and environments apply to explicit
-names too.
+resource group is required. The shared policy enforces approved regions and
+environments.
 
-Omit `name` (or set it to null) to generate a group name. Omit `lock.name` to
-generate a name for an enabled lock; naming does not enable locks. Explicit
-overrides remain unchanged, and `generated_names` reports effective names.
+The resource-group name is always generated; this module has no `name` input.
+Omit `lock.name` to generate a name for an enabled lock; naming does not enable
+locks. Explicit lock names remain supported, and `generated_names` reports
+effective names.
 The original `name`, `location`, `resource_id` and `resource` outputs are retained.
 
-Keep existing `name` and `lock.name` overrides when adopting this fork. Changes to
-naming identity, namespace, subscription or overrides can replace resources.
+Removing the `name` input is a breaking interface change: remove that argument
+from callers. Existing groups whose names differ from the generated name can be
+replaced; there is no legacy group-name override. Changes to naming identity,
+namespace, subscription or a lock override can also replace resources.
 Toggling `ignore_tag_changes` can replace the entire group and its contents.
 Always inspect the plan; this fork does not automatically migrate between the
 two tag-management resource addresses.

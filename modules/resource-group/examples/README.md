@@ -11,4 +11,5 @@ All examples use the customized local fork, platform naming and deployment-
 isolated random namespaces. Their `location` defaults to `uksouth`. They deploy
 real Azure resources and retain the upstream telemetry opt-out input.
 Changing generated naming identity or toggling `ignore_tag_changes` can replace
-an existing group; review plans and preserve explicit names when adopting.
+an existing group; review plans before adopting. Resource-group names are always
+generated and cannot be overridden.

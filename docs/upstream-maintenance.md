@@ -31,7 +31,7 @@ and the upstream terraform-docs configuration; do not hand-edit generated output
 3. Apply the upstream delta in an update branch. Keep resource labels and state
    moves intact; reapply the small naming integration where necessary.
 4. Update every affected inherited example, fixture and test. Preserve upstream
-   feature coverage, plus generated-name and explicit-override coverage.
+   feature coverage, plus generated-name and any supported explicit-override coverage.
 5. Run formatting, initialization, validation and mocked tests. Run approved
    Azure integration/idempotency tests in an isolated subscription.
 6. Inspect plans for unintended renames/replacements. Document migration and
@@ -48,11 +48,15 @@ module requires the same naming/behavior compatibility checks.
 The Resource Group fork uses subscription-scoped naming derived from its provider,
 not a parent group. Preserve both upstream tag-management resource addresses,
 their counts, all migration/removed blocks, RBAC GUID semantics and the original
-outputs when upgrading. Existing group and lock names must remain explicit during
-adoption. Toggling `ignore_tag_changes` can replace the group and its contents.
+outputs when upgrading. The primary `name` input is intentionally removed: groups
+must use policy-generated names. Remove that argument from callers and review
+replacements when adopting an existing group with a different name. Lock-name
+overrides remain supported. Toggling `ignore_tag_changes` can replace the group
+and its contents.
 
-The inherited unit tests remain, with the null-name and default-lock expectations
-adapted to platform naming. Run the added naming suite and approved integration
+The inherited unit tests remain, with name-boundary/null cases targeting the
+shared utility and generated group/lock expectations in the resource module.
+Run the added naming suite and approved integration
 smoke test, and review subscription-deployment telemetry permissions. The default
 example is isolated by a random namespace and uses `uksouth`; its CI recovery
 continues to require exact recorded groups and pre-deployment absence proof.
