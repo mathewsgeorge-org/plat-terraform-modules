@@ -18,6 +18,18 @@ on:
         type: boolean
         required: false
         default: false
+      backend_storage_account_name:
+        description: Azure backend storage account name
+        type: string
+        required: false
+      backend_container_name:
+        description: Azure backend container name
+        type: string
+        required: false
+      backend_key:
+        description: Azure backend state blob key
+        type: string
+        required: false
     secrets:
       azure_client_id:
         required: false
@@ -39,6 +51,8 @@ env:
 jobs:
   terraform:
     runs-on: ubuntu-latest
+    env:
+      AZURE_AUTH_CONFIGURED: ${{ secrets.azure_client_id != '' && secrets.azure_tenant_id != '' && secrets.azure_subscription_id != '' }}
 
     steps:
       - name: Checkout repository
@@ -53,7 +67,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Authenticate to Azure with OIDC (optional)
-        if: ${{ secrets.azure_client_id != '' && secrets.azure_tenant_id != '' && secrets.azure_subscription_id != '' }}
+        if: ${{ env.AZURE_AUTH_CONFIGURED == 'true' }}
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
         with:
           client-id: ${{ secrets.azure_client_id }}
@@ -61,7 +75,31 @@ jobs:
           subscription-id: ${{ secrets.azure_subscription_id }}
 
       - name: Terraform init
-        run: terraform -chdir="${{ env.WORKING_DIRECTORY }}" init -no-color -input=false
+        env:
+          BACKEND_STORAGE_ACCOUNT_NAME: ${{ inputs.backend_storage_account_name }}
+          BACKEND_CONTAINER_NAME: ${{ inputs.backend_container_name }}
+          BACKEND_KEY: ${{ inputs.backend_key }}
+        shell: bash
+        run: |
+          backend_args=()
+          if [[ -n "$BACKEND_STORAGE_ACCOUNT_NAME$BACKEND_CONTAINER_NAME$BACKEND_KEY" ]]; then
+            if [[ -z "$BACKEND_STORAGE_ACCOUNT_NAME" || -z "$BACKEND_CONTAINER_NAME" || -z "$BACKEND_KEY" ]]; then
+              echo "::error::Azure backend storage account, container and key must all be set."
+              exit 1
+            fi
+            backend_args+=(
+              "-backend-config=storage_account_name=$BACKEND_STORAGE_ACCOUNT_NAME"
+              "-backend-config=container_name=$BACKEND_CONTAINER_NAME"
+              "-backend-config=key=$BACKEND_KEY"
+              "-backend-config=use_azuread_auth=true"
+            )
+          fi
+          terraform -chdir="$WORKING_DIRECTORY" init -no-color -input=false "${backend_args[@]}"
+          if [[ ${#backend_args[@]} -gt 0 ]] && \
+             ! jq -e '.backend.type == "azurerm"' "$WORKING_DIRECTORY/.terraform/terraform.tfstate" >/dev/null; then
+            echo "::error::The Terraform root must declare an azurerm backend."
+            exit 1
+          fi
 
       - name: Terraform validate
         run: terraform -chdir="${{ env.WORKING_DIRECTORY }}" validate -no-color

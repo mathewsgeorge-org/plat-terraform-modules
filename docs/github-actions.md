@@ -361,3 +361,12 @@ $env:RUNNER_TEMP = Join-Path ([System.IO.Path]::GetTempPath()) "avm-local-checks
 These commands initialize dependencies and write local caches/reports, but do
 not deploy Azure resources. Cloud helper scripts require configured Azure
 authentication and are not intended to be run casually from a developer checkout.
+
+## Reusable Terraform root workflow
+
+`terraform-root-plan-apply.yml` optionally accepts
+`backend_storage_account_name`, `backend_container_name`, and `backend_key`.
+Set all three to initialize an `azurerm` backend using Azure AD authentication;
+the Terraform root must declare `backend "azurerm" {}` and the identity needs
+access to the storage container. If none are set, initialization uses the
+backend configured by the Terraform root.
