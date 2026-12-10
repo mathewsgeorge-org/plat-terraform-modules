@@ -18,6 +18,44 @@ and manual dispatch. It selects affected modules and calls
    unchanged second plan, destroy and verification that its groups are absent.
 8. An independent example-recovery job and an aggregate pass/fail result.
 
+### Optional root Terraform deployment template
+
+For repositories that deploy Terraform from the repository root, call the reusable workflow
+[`terraform-root-plan-apply.yml`](../.github/workflows/terraform-root-plan-apply.yml).
+Its behavior is:
+
+- **Caller PR run:** set `deploy: false` to run `init`, `validate`, `plan`, and
+  publish plan output (no apply).
+- **Caller manual run (`workflow_dispatch`):** set `deploy: true` to run the same
+  steps and then `apply` from the saved `tfplan`.
+
+The template defaults to `working_directory: "."` and can optionally use Azure
+OIDC when caller secrets `azure_client_id`, `azure_tenant_id` and
+`azure_subscription_id` are passed.
+
+Example caller workflow:
+
+```yaml
+name: Terraform deploy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+jobs:
+  terraform:
+    uses: mathewsg/plat-terraform-modules/.github/workflows/terraform-root-plan-apply.yml@main
+    with:
+      working_directory: "."
+      terraform_version: "1.17.0"
+      deploy: ${{ github.event_name == 'workflow_dispatch' }}
+    secrets:
+      azure_client_id: ${{ secrets.AZURE_CLIENT_ID }}
+      azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+      azure_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+```
+
 ### Which module pipelines run?
 
 | Changed files | Pipelines |
