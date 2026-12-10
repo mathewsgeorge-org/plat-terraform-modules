@@ -242,6 +242,27 @@ before the first run; the workflow deliberately does not bootstrap its own
 privileged infrastructure. Configure Azure budgets/alerts and an operator for
 native integration-test cleanup failures.
 
+## Reusable root Terraform deploy workflow (downstream repositories)
+
+[`terraform-root-plan-apply.yml`](../.github/workflows/terraform-root-plan-apply.yml)
+is a `workflow_call` template for other repositories that deploy Terraform from
+their repository root.
+
+- Use `deploy: false` for PR callers to run `init`, `validate`, `plan` only.
+- Use `deploy: true` for manual callers to run `apply` from the saved plan.
+- Apply runs in environment `mat-terraform-ci`.
+
+The template uses AzureRM remote state in a storage account. Callers must pass:
+
+- Inputs: `state_resource_group_name`, `state_storage_account_name`,
+  `state_container_name` and optional `state_key` (defaults to
+  `terraform.tfstate`).
+- Secrets: `azure_client_id`, `azure_tenant_id`, `azure_subscription_id`
+  (federated OIDC identity).
+- Optional secret: `module_repo_token` when Terraform modules are sourced from
+  private GitHub repositories (for example `git::https://github.com/...` or
+  `git::ssh://git@github.com/...`).
+
 ## PR trust model and required status
 
 Configure branch protection/rulesets to require the commit status
