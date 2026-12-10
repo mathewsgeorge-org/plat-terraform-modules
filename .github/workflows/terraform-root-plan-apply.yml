@@ -76,13 +76,14 @@ jobs:
           terraform_wrapper: false
 
       - name: Configure Git for private GitHub module sources (optional)
-        if: ${{ secrets.module_repo_token != '' }}
         env:
           MODULE_REPO_TOKEN: ${{ secrets.module_repo_token }}
         run: |
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          if [ -n "$MODULE_REPO_TOKEN" ]; then
+            git config --global --add url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+            git config --global --add url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
+            git config --global --add url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          fi
 
       - name: Authenticate to Azure with OIDC
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
@@ -151,13 +152,14 @@ jobs:
           terraform_wrapper: false
 
       - name: Configure Git for private GitHub module sources (optional)
-        if: ${{ secrets.module_repo_token != '' }}
         env:
           MODULE_REPO_TOKEN: ${{ secrets.module_repo_token }}
         run: |
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
-          git config --global url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          if [ -n "$MODULE_REPO_TOKEN" ]; then
+            git config --global --add url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+            git config --global --add url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
+            git config --global --add url."https://x-access-token:${MODULE_REPO_TOKEN}@github.com/".insteadOf "git@github.com:"
+          fi
 
       - name: Authenticate to Azure with OIDC
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
