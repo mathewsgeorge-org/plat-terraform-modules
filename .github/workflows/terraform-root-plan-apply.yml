@@ -112,11 +112,17 @@ jobs:
         run: terraform -chdir="${{ env.WORKING_DIRECTORY }}" validate -no-color
 
       - name: Terraform plan
-        run: terraform -chdir="${{ env.WORKING_DIRECTORY }}" plan -no-color -input=false -out=tfplan
+        run: |
+          set -o pipefail
+          terraform -chdir="${{ env.WORKING_DIRECTORY }}" plan -no-color -input=false -out=tfplan | tee "$RUNNER_TEMP/terraform-plan.txt"
 
       - name: Show plan summary
         run: |
-          terraform -chdir="${{ env.WORKING_DIRECTORY }}" show -no-color tfplan > plan.txt
+          PLAN_OUTPUT_FILE="$RUNNER_TEMP/terraform-plan.txt"
+          if [ ! -f "$PLAN_OUTPUT_FILE" ]; then
+            echo "Terraform plan output file was not found at $PLAN_OUTPUT_FILE." >&2
+            exit 1
+          fi
           {
             echo "## Terraform plan"
             echo ""
@@ -125,8 +131,8 @@ jobs:
             echo "Deploy requested: \`${{ inputs.deploy }}\`"
             echo ""
             echo '```terraform'
-            sed -n '1,400p' plan.txt
-            if [ "$(wc -l < plan.txt)" -gt 400 ]; then
+            sed -n '1,400p' "$PLAN_OUTPUT_FILE"
+            if [ "$(wc -l < "$PLAN_OUTPUT_FILE")" -gt 400 ]; then
               echo "... output truncated, see full logs in this job."
             fi
             echo '```'
