@@ -113,8 +113,16 @@ jobs:
 
       - name: Terraform plan
         run: |
-          set -o pipefail
-          terraform -chdir="${{ env.WORKING_DIRECTORY }}" plan -no-color -input=false -out=tfplan | tee "$RUNNER_TEMP/terraform-plan.txt"
+          PLAN_OUTPUT_FILE="$RUNNER_TEMP/terraform-plan.txt"
+          set +e
+          terraform -chdir="${{ env.WORKING_DIRECTORY }}" plan -no-color -input=false -out=tfplan >"$PLAN_OUTPUT_FILE" 2>&1
+          PLAN_EXIT_CODE=$?
+          set -e
+          cat "$PLAN_OUTPUT_FILE"
+          if [ "$PLAN_EXIT_CODE" -ne 0 ]; then
+            echo "Terraform plan failed with exit code $PLAN_EXIT_CODE" >&2
+            exit "$PLAN_EXIT_CODE"
+          fi
 
       - name: Show plan summary
         run: |
